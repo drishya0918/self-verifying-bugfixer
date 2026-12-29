@@ -1,12 +1,12 @@
 import json
 from pathlib import Path
 
-from bugs import BUGS
+from hard_bugs import BUGS
 from llm import ask
 from main import fix_bug
 from runner import run_test, clean
 
-RESULTS_FILE = Path("results.json")
+RESULTS_FILE = Path("results_hard1.json")
 
 SINGLE = """You are a careful programmer. Fix only the reported bug and change as
 little as possible. Reply with only the full corrected code.

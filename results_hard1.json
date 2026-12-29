@@ -1,0 +1,47 @@
+{
+  "single: last_items": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def last_items(items, n):\n    \"\"\"Return the last n items. If n is bigger than the list, return the whole list.\"\"\"\n    if n <= 0:\n        return []\n    return items[-n:]"
+  },
+  "team: last_items": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def last_items(items, n):\n    \"\"\"Return the last n items. If n is bigger than the list, return the whole list.\"\"\"\n    if n <= 0:\n        return []\n    return items[-n:]"
+  },
+  "single: split_bill": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def split_bill(cents, people):\n    \"\"\"Split a bill as equally as possible, with the bigger shares first.\"\"\"\n    base = cents // people\n    remainder = cents % people\n    return [base + 1] * remainder + [base] * (people - remainder)"
+  },
+  "team: split_bill": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def split_bill(cents, people):\n    \"\"\"Split a bill as equally as possible, with the bigger shares first.\"\"\"\n    base = cents // people\n    remainder = cents % people\n    # First 'remainder' people get an extra cent\n    return [base + 1] * remainder + [base] * (people - remainder)"
+  },
+  "single: is_newer": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def is_newer(a, b):\n    \"\"\"Return True if version a is newer than version b, for versions like '1.2' or '1.2.1'.\"\"\"\n    a_parts = [int(p) for p in a.split('.')]\n    b_parts = [int(p) for p in b.split('.')]\n    max_len = max(len(a_parts), len(b_parts))\n    a_parts.extend([0] * (max_len - len(a_parts)))\n    b_parts.extend([0] * (max_len - len(b_parts)))\n    return a_parts > b_parts"
+  },
+  "team: is_newer": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "```python\ndef is_newer(a, b):\n    \"\"\"Return True if version a is newer than version b, for versions like '1.2' or '1.2.1'.\"\"\"\n    a_parts = [int(p) for p in a.split('.')]\n    b_parts = [int(p) for p in b.split('.')]\n    # Compare each part\n    for ap, bp in zip(a_parts, b_parts):\n        if ap != bp:\n            return ap > bp\n    # If all compared parts are equal, the longer version is newer only if it has a non\u2011zero extra part\n    if len(a_parts) > len(b_parts):\n        return any(p != 0 for p in a_parts[len(b_parts):])\n    return False\n```"
+  },
+  "single: caesar": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def caesar(text, shift):\n    \"\"\"Shift each letter, going back to the start after z. Keep everything else unchanged.\"\"\"\n    result = \"\"\n    for c in text:\n        if \"a\" <= c <= \"z\":\n            result += chr((ord(c) - ord(\"a\") + shift) % 26 + ord(\"a\"))\n        elif \"A\" <= c <= \"Z\":\n            result += chr((ord(c) - ord(\"A\") + shift) % 26 + ord(\"A\"))\n        else:\n            result += c\n    return result"
+  },
+  "team: caesar": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def caesar(text, shift):\n    \"\"\"Shift each letter, going back to the start after z. Keep everything else unchanged.\"\"\"\n    result = \"\"\n    for c in text:\n        if \"a\" <= c <= \"z\":\n            result += chr((ord(c) - ord(\"a\") + shift) % 26 + ord(\"a\"))\n        elif \"A\" <= c <= \"Z\":\n            result += chr((ord(c) - ord(\"A\") + shift) % 26 + ord(\"A\"))\n        else:\n            result += c\n    return result"
+  },
+  "single: to_minutes": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def to_minutes(text):\n    \"\"\"Convert text like '2h', '45m' or '1h30m' to minutes.\"\"\"\n    hours = 0\n    minutes = 0\n    if \"h\" in text:\n        parts = text.split(\"h\")\n        hours = int(parts[0])\n        if parts[1]:\n            minutes = int(parts[1].replace(\"m\", \"\"))\n    else:\n        minutes = int(text.replace(\"m\", \"\"))\n    return hours * 60 + minutes"
+  }
+}

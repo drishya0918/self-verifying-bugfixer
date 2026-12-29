@@ -7,3 +7,9 @@
 - Judge gave different answers to the same question (ASK HUMAN, then REJECT) even
   at temperature 0. It happened only on the unclear case.
   Solution: ask 3 times; any disagreement goes to a human.
+
+- A failed attack test did not show whether the fix was bad or the test was unfair.
+  Solution: run the failed tests on the old code too. If they passed before,
+  the fix broke something and is rejected without asking the Judge.
+- My exam counted a harmless change (5 to 5.0) as a false fix. Added a separate
+  "needless change" mark, which removed the single AI's only false fix.

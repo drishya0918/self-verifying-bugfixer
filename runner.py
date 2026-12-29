@@ -31,7 +31,7 @@ def run_test(code, test):
 
     if result.returncode == 0:
         return "passed", result.stdout
-    if result.returncode == 1:
+    if result.returncode == 1 and "FAILED" in result.stdout:
         return "failed", result.stdout
     return "error", result.stdout + result.stderr
 
