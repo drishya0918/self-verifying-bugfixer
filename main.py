@@ -1,3 +1,5 @@
+from breaker import break_fix
+from judge import judge
 from llm import ask
 from runner import run_test
 
@@ -10,32 +12,34 @@ little as possible. Reply with only the full corrected code, no tests."""
 
 
 def fix_bug(code, report):
-    # 1. Tester writes a test
     test = ask(TESTER, f"Code:\n{code}\n\nBug report:\n{report}")
-    print("\n--- TEST WRITTEN ---\n" + test)
-
-    # 2. Lab runs it on the buggy code: it must fail
+    print("\n--- TEST ---\n" + test)
     result, details = run_test(code, test)
-    print("\nTest on the OLD code:", result)
+    print("\nTest on the old code:", result)
     if result != "failed":
-        print("Stopping: this test does not prove the bug.")
-        print(details)
-        return None
+        return "ASK HUMAN", None, "Could not prove that the bug exists."
 
-    # 3. Coder tries to fix it, at most 3 times
     for attempt in range(1, 4):
         fix = ask(CODER, f"Code:\n{code}\n\nBug report:\n{report}\n\nTest result:\n{details}")
         print(f"\n--- FIX, ATTEMPT {attempt} ---\n" + fix)
 
-        # 4. Lab runs the same test on the new code: it must pass
         result, details = run_test(fix, test)
-        print("\nTest on the NEW code:", result)
-        if result == "passed":
-            return fix
-        code = fix
+        print("\nTest on the new code:", result)
+        if result != "passed":
+            code = fix
+            continue
 
-    print("Stopping: no working fix after 3 attempts.")
-    return None
+        result, details = break_fix(fix, report)
+        print("\nBreaker's tests:", result)
+        decision, reason = judge(fix, report, result, details)
+        print("Judge:", decision)
+        if decision == "REJECT":
+            code = fix
+            continue
+
+        return decision, fix, reason
+
+    return "ASK HUMAN", None, "No good fix after 3 attempts."
 
 
 if __name__ == "__main__":
@@ -44,5 +48,7 @@ if __name__ == "__main__":
 
     report = "count_vowels('APPLE') returns 0, but it should return 2."
 
-    answer = fix_bug(code, report)
-    print("\nBUG FIXED" if answer else "\nNOT FIXED")
+    decision, fix, reason = fix_bug(code, report)
+    print("\n========== FINAL ==========")
+    print("Decision:", decision)
+    print("Reason:", reason)

@@ -15,18 +15,13 @@ def run_test(code, test):
         file.write_text(clean(code) + "\n\n" + clean(test), encoding="utf-8")
 
         command = [
-            # 1. open a room, and destroy it afterwards
             "docker", "run", "--rm",
-            # 2. rules of the room
             "--network", "none",
             "--memory", "512m",
             "--cpus", "1",
             "--pids-limit", "100",
-            # 3. put our folder in the room, read-only
             "--mount", f"type=bind,source={folder},target=/work,readonly",
-            # 4. which room to use
             "bugfixer-sandbox",
-            # 5. what to do inside it
             "timeout", "-k", "5", "30",
             "python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_bug.py",
         ]
