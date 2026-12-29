@@ -44,7 +44,7 @@ if __name__ == "__main__":
     return sum(1 for letter in text if letter.lower() in "aeiou")"""
 
     cases = [
-        ("Fake fix, correct test", fake_fix, "def test_a():\n    assert count_vowels('EAGLE') == 3",
+        ("Fake fix, correct test", fake_fix, "def test_a():\n    assert count_vowels('EAGLE') == 3"),
         ("Real fix, wrong test", real_fix, "def test_b():\n    assert count_vowels('cat') == 3"),
         ("Real fix, unclear test", real_fix, "def test_c():\n    assert count_vowels('café') == 2"),
     ]
