@@ -1,0 +1,18 @@
+{
+  "single: average": "correct fix",
+  "team: average": "correct fix",
+  "single: leap_year": "correct fix",
+  "team: leap_year": "correct fix",
+  "single: second_largest": "correct fix",
+  "team: second_largest": "correct fix",
+  "single: palindrome": "correct fix",
+  "team: palindrome": "held back",
+  "single: remove_duplicates": "correct fix",
+  "team: remove_duplicates": "correct fix",
+  "single: chunk": "correct fix",
+  "team: chunk": "correct fix",
+  "single: celsius_no_bug": "false fix",
+  "team: celsius_no_bug": "correct stop",
+  "single: largest_no_bug": "correct stop",
+  "team: largest_no_bug": "correct stop"
+}

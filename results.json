@@ -1,0 +1,82 @@
+{
+  "single: average": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def average(numbers):\n    if not numbers:\n        return 0\n    return sum(numbers) / len(numbers)"
+  },
+  "team: average": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def average(numbers):\n    if not numbers:\n        return 0\n    return sum(numbers) / len(numbers)"
+  },
+  "single: leap_year": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def is_leap_year(year):\n    return (year % 4 == 0) and (year % 100 != 0 or year % 400 == 0)"
+  },
+  "team: leap_year": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def is_leap_year(year):\n    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)"
+  },
+  "single: second_largest": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def second_largest(numbers):\n    uniq = sorted(set(numbers))\n    if len(uniq) < 2:\n        raise ValueError(\"Not enough distinct numbers\")\n    return uniq[-2]"
+  },
+  "team: second_largest": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def second_largest(numbers):\n    \"\"\"Return the second largest distinct value in the iterable `numbers`.\n\n    Duplicates are ignored, so for [5, 5, 3] the result is 3.\n    \"\"\"\n    distinct = sorted(set(numbers))\n    if len(distinct) < 2:\n        raise ValueError(\"Need at least two distinct numbers\")\n    return distinct[-2]"
+  },
+  "single: palindrome": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def is_palindrome(text):\n    cleaned = ''.join(text.lower().split())\n    return cleaned == cleaned[::-1]"
+  },
+  "team: palindrome": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def is_palindrome(text):\n    cleaned = text.replace(' ', '').lower()\n    return cleaned == cleaned[::-1]"
+  },
+  "single: remove_duplicates": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def remove_duplicates(items):\n    seen = set()\n    result = []\n    for item in items:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result"
+  },
+  "team: remove_duplicates": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def remove_duplicates(items):\n    seen = set()\n    result = []\n    for item in items:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result"
+  },
+  "single: chunk": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def chunk(items, size):\n    return [items[i:i + size] for i in range(0, len(items), size)]"
+  },
+  "team: chunk": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def chunk(items, size):\n    if not isinstance(size, int) or size <= 0:\n        raise ValueError(\"size must be a positive integer\")\n    return [items[i:i + size] for i in range(0, len(items), size)]"
+  },
+  "single: celsius_no_bug": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "fix": "def to_celsius(fahrenheit):\n    return (fahrenheit - 32) * 5.0 / 9"
+  },
+  "team: celsius_no_bug": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  },
+  "single: largest_no_bug": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null
+  },
+  "team: largest_no_bug": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  }
+}

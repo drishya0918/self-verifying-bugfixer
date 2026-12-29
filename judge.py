@@ -4,8 +4,8 @@ from runner import run_test
 JUDGE = """A programmer fixed a bug, then a tester attacked the fix and some tests failed.
 Decide who is wrong, using only the bug report and the normal meaning of the function.
 Your first line must be exactly one of these:
-FIX_WRONG  - at least one failing test expects the right answer
-TEST_WRONG - every failing test expects a wrong answer
+FIX_WRONG  - at least one failing test is about the reported problem and expects the right answer
+TEST_WRONG - every failing test expects a wrong answer, or asks for something the report never mentions
 UNSURE     - the bug report does not make the right answer clear
 Then give the reason in one or two sentences."""
 
@@ -44,7 +44,7 @@ if __name__ == "__main__":
     return sum(1 for letter in text if letter.lower() in "aeiou")"""
 
     cases = [
-        ("Fake fix, correct test", fake_fix, "def test_a():\n    assert count_vowels('') == 0"),
+        ("Fake fix, correct test", fake_fix, "def test_a():\n    assert count_vowels('EAGLE') == 3",
         ("Real fix, wrong test", real_fix, "def test_b():\n    assert count_vowels('cat') == 3"),
         ("Real fix, unclear test", real_fix, "def test_c():\n    assert count_vowels('café') == 2"),
     ]

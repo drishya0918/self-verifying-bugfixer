@@ -12,6 +12,7 @@ little as possible. Reply with only the full corrected code, no tests."""
 
 
 def fix_bug(code, report):
+    original = code
     test = ask(TESTER, f"Code:\n{code}\n\nBug report:\n{report}")
     print("\n--- TEST ---\n" + test)
     result, details = run_test(code, test)
@@ -29,9 +30,13 @@ def fix_bug(code, report):
             code = fix
             continue
 
-        result, details = break_fix(fix, report)
+        result, details, broke = break_fix(original, fix, report)
         print("\nBreaker's tests:", result)
-        decision, reason = judge(fix, report, result, details)
+        if broke:
+            decision, reason = "REJECT", f"It broke things that worked before: {broke}"
+            print(reason)
+        else:
+            decision, reason = judge(fix, report, result, details)
         print("Judge:", decision)
         if decision == "REJECT":
             code = fix
