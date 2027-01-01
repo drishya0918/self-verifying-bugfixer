@@ -133,3 +133,23 @@ the most becomes the main version, and nothing is changed afterwards.
 - The Git history is removed from the container, so the real fix cannot be looked up.
 - A second single AI with more thinking is measured too, so that more thinking is not mistaken for teamwork.
 - To save money: practice on 6 of the 18 known bugs (every third), final on 20 new bugs, picked before the first practice run, one run.
+
+### Practice round 1 (6 known bugs)
+
+| | Solved | AI calls | Cost |
+|---|---|---|---|
+| Smart single AI | 3 of 6 | 7 | less than $0.01 |
+| Smart single AI that thinks longer | 3 of 6 | 8 | $0.05 |
+| Lean team | 2 of 6 | 20 | $0.01 |
+| Agent team | 4 of 6 | 802 | $0.50 |
+
+- Too few bugs to prove anything, and one agent alone also solved 4 of 6. On these bugs the choice between
+  three agents added nothing, because all three were always right or wrong together.
+- 15 of 18 agents used up their budget before they reached the code checks.
+- Agents ran the whole test suite and then tried to repair failures that were there before.
+  Solution: a check_work tool that only reports newly broken tests. The work ends when it passes.
+- pylint-4970: all three searched until the budget was gone and never wrote a fix.
+  Solution: a warning at 40% of the budget if nothing is changed, and a forced check at 70%.
+- pytest-7205: the general fix changes output that old tests expect, so the agents took it back.
+  Not changed: the system has to trust the old tests.
+- Round 2 uses 6 other known bugs, so that the changes are not tested on the bugs that led to them.

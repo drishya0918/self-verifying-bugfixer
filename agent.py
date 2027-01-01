@@ -20,7 +20,7 @@ AGENTS = 3
 MOST_STEPS = 60       # AI calls for one agent
 MOST_DOLLARS = 0.03   # for one agent
 MOST_RETURNS = 3      # how often the checks may send an agent back to work
-MOST_TOKENS = 90_000  # when a conversation gets longer, old tool answers are shortened
+MOST_TOKENS = 30_000  # when a conversation gets longer, old tool answers are shortened
 
 ROLE = f"""You are an experienced programmer who fixes a bug in a big Python project. The project is in your
 current folder, and you work on it with your tools. Work in this order:
@@ -32,8 +32,13 @@ current folder, and you work on it with your tools. Work in this order:
 3. Fix the cause with a small change in the style of the code around it. Also think of cases that the
    report does not mention: other types, empty values, related functions with the same mistake.
    Look at how the project already solves similar things, and keep everything working that works now.
-4. Run your test again, and the project's own tests for the code that you changed.
-5. When everything passes, reply with one sentence about your fix and use no more tools.
+4. Use check_work. If it reports a problem, solve it and use check_work again.
+   When it reports that everything passed, you are done.
+
+Your budget is small, about {MOST_STEPS} tool calls at most. So do not read more than you need, and do not run
+the whole test suite: some old tests always fail here, for example because a package is missing. That is
+not your job. Never repair tests, packages or anything else that has nothing to do with the report.
+If you cannot make the bug appear, fix what the report describes anyway.
 
 Rules: do not change the project's own tests, and put the whole fix into existing files. There is no
 internet and no Git history. Nobody can answer questions, so decide yourself."""
@@ -120,7 +125,7 @@ def ask_patiently(messages):
             time.sleep(15 * (attempt + 1))
 
 
-def shorten(messages, keep=12):
+def shorten(messages, keep=10):
     """Cut old tool answers. The newest ones stay complete."""
     answers = [message for message in messages if message["role"] == "tool"]
     for message in answers[:-keep]:
@@ -145,7 +150,7 @@ def run_agent(bug, files, checks, number):
         {"role": "system", "content": ROLE},
         {"role": "user", "content": f"Bug report:\n{bug['report']}"},
     ]
-    log, steps, dollars, returns, warned = [], 0, 0, 0, False
+    log, steps, dollars, returns, warnings = [], 0, 0, 0, 0
 
     with Workshop(bug) as shop:
         while steps < MOST_STEPS and dollars < MOST_DOLLARS:
@@ -164,19 +169,41 @@ def run_agent(bug, files, checks, number):
                 messages[-1]["tool_calls"] = calls
             log.append(f"THINKS: {short(message.get('reasoning') or '', 1200)}\nSAYS: {short(message.get('content') or '', 600)}")
 
+            done = False
             for call in calls:
                 name, inputs = call["function"]["name"], read_inputs(call)
                 call["function"]["name"] = re.sub(r"[^A-Za-z0-9_-]", "_", name)  # other letters are refused
-                answer = shop.use(name, inputs) if inputs is not None else "Error: the inputs are not valid JSON. Try again."
+                if "check_work" in name:
+                    answer = checks.problem(*shop.work(files))
+                    done = not answer
+                elif inputs is None:
+                    answer = "Error: the inputs are not valid JSON. Try again."
+                else:
+                    answer = shop.use(name, inputs)
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": answer})
                 log.append(f"TOOL {name}: {short(json.dumps(inputs), 1500)}\nANSWER: {short(answer, 800)}")
 
+            if done:
+                log.append("CHECKS: all passed")
+                break
             if size > MOST_TOKENS:
                 shorten(messages)
             if calls:
-                if not warned and (steps >= MOST_STEPS - 10 or dollars > MOST_DOLLARS * 0.8):
-                    warned = True
-                    messages.append({"role": "user", "content": "Only a few steps are left. Make sure that your fix is in the files now."})
+                spent = max(steps / MOST_STEPS, dollars / MOST_DOLLARS)
+                if spent > 0.7 and warnings < 2:
+                    warnings = 2
+                    problem = checks.problem(*shop.work(files))
+                    log.append("CHECKS at 70%: " + short(problem or "all passed", 1500))
+                    if not problem:
+                        break
+                    messages.append({"role": "user", "content": f"Most of your budget is used. check_work says now:\n{problem}\n\n"
+                                     "Solve this in as few steps as possible, and leave only good code in the files."})
+                elif spent > 0.4 and warnings < 1:
+                    warnings = 1
+                    if not shop.work(files)[0]:
+                        log.append("WARNED at 40%: no fix yet")
+                        messages.append({"role": "user", "content": "Almost half of your budget is used, and the project's code is "
+                                         "not changed yet. Stop searching. Write the most likely fix now, then test it."})
                 continue
 
             changed, test = shop.work(files)

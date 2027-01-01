@@ -40,7 +40,7 @@ def read(path):
 def bugs_of(part):
     if part == "practice":
         known = [bug for path in KNOWN for bug in read(path) if bug["id"] not in LEFT_OUT]
-        return known[::3]  # every third one, to save money
+        return known[1::3]  # every third one, to save money. Round 1 used known[::3].
     return read(NEW_BUGS)[:FINAL_BUGS]
 
 

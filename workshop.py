@@ -43,6 +43,8 @@ TOOLS = [
          patch=("string", "the whole patch")),
     tool("exec", "Run a bash command in the project's folder, for example: python -m pytest tests/test_x.py -k name",
          cmd=("string", "the command")),
+    tool("check_work", "Check your fix. It runs your test on the old and on the new code, and the project's own tests for the "
+         "files that you changed. It only reports tests that passed before your change and fail now."),
 ]
 
 # Names the AI sometimes uses for the same tools.
@@ -261,7 +263,7 @@ class Workshop:
             return f"Error: wrong input ({error})."
         except PatchError as error:
             return f"Error, nothing was changed. {error}"
-        return f"Error: there is no tool called {name}. Use print_tree, search, open_file, apply_patch or exec."
+        return f"Error: there is no tool called {name}. Use print_tree, search, open_file, apply_patch, exec or check_work."
 
     def print_tree(self, path, depth):
         path = tidy(path)
@@ -271,8 +273,8 @@ class Workshop:
         return short(output.decode(errors="replace")) or "Nothing found."
 
     def search(self, query, path):
-        # First as a regular expression, then as plain text: "name(" is not a valid expression.
-        for kind in ("-E", "-F"):
+        # First as plain text, because code is full of letters that mean something else in an expression.
+        for kind in ("-F", "-E"):
             code, output = self.inside(
                 'cd /testbed && grep -rnI "$1" --exclude-dir=.git --exclude-dir=build -e "$2" -- "$3" 2>/dev/null '
                 "| cut -c1-250 | head -n 61", kind, query, tidy(path))
@@ -301,7 +303,7 @@ class Workshop:
         for kind, path, body in read_patch(patch):
             path = tidy(path)
             if kind == "Delete":
-                raise PatchError("Files cannot be deleted with a patch.")
+                raise PatchError("A patch cannot delete files. Use exec with: rm " + path)
             if kind == "Add":
                 new[path] = "\n".join(line[1:] if line[:1] == "+" else line for line in body).rstrip("\n") + "\n"
             else:
