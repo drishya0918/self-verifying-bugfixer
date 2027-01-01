@@ -1,0 +1,221 @@
+{
+  "smart: scikit-learn__scikit-learn-13142": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- sklearn/mixture/base.py\n+++ sklearn/mixture/base.py\n@@ -257,9 +257,13 @@\n                 best_params = self._get_parameters()\n                 best_n_iter = n_iter\n \n-        # Always do a final e-step to guarantee that the labels returned by\n-        # fit_predict(X) are always consistent with fit(X).predict(X)\n-        # for any value of max_iter and tol (and any random_state).\n+        self._set_parameters(best_params)\n+        self.n_iter_ = best_n_iter\n+        self.lower_bound_ = max_lower_bound\n+\n+        # After setting the best parameters, perform a final E-step so that\n+        # the returned labels correspond to the model that will be used for\n+        # subsequent predictions.\n         _, log_resp = self._e_step(X)\n \n         if not self.converged_:\n@@ -268,10 +272,6 @@\n                           'or increase max_iter, tol '\n                           'or check for degenerate data.'\n                           % (init + 1), ConvergenceWarning)\n-\n-        self._set_parameters(best_params)\n-        self.n_iter_ = best_n_iter\n-        self.lower_bound_ = max_lower_bound\n \n         return log_resp.argmax(axis=1)\n ",
+    "calls": 1,
+    "dollars": 0.0003422659999999999,
+    "first_grade": "solved",
+    "missing": []
+  },
+  "lean: scikit-learn__scikit-learn-13142": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- sklearn/mixture/base.py\n+++ sklearn/mixture/base.py\n@@ -257,11 +257,6 @@\n                 best_params = self._get_parameters()\n                 best_n_iter = n_iter\n \n-        # Always do a final e-step to guarantee that the labels returned by\n-        # fit_predict(X) are always consistent with fit(X).predict(X)\n-        # for any value of max_iter and tol (and any random_state).\n-        _, log_resp = self._e_step(X)\n-\n         if not self.converged_:\n             warnings.warn('Initialization %d did not converge. '\n                           'Try different init parameters, '\n@@ -269,9 +264,14 @@\n                           'or check for degenerate data.'\n                           % (init + 1), ConvergenceWarning)\n \n+        # Set the best parameters found during the multiple initializations\n         self._set_parameters(best_params)\n         self.n_iter_ = best_n_iter\n         self.lower_bound_ = max_lower_bound\n+\n+        # Recompute responsibilities with the best parameters to ensure\n+        # consistency between fit_predict and predict.\n+        _, log_resp = self._e_step(X)\n \n         return log_resp.argmax(axis=1)\n ",
+    "calls": 2,
+    "dollars": 0.000582029,
+    "first_grade": "solved",
+    "missing": []
+  },
+  "smart: pytest-dev__pytest-7521": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -389,6 +389,7 @@\n                 encoding=\"utf-8\",\n                 errors=\"replace\",\n                 write_through=True,\n+                newline=\"\",\n             )\n             if targetfd in patchsysdict:\n                 self.syscapture = SysCapture(targetfd, self.tmpfile)",
+    "calls": 1,
+    "dollars": 0.000447922,
+    "first_grade": "wrong fix",
+    "missing": []
+  },
+  "lean: pytest-dev__pytest-7521": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -388,6 +388,7 @@\n                 TemporaryFile(buffering=0),  # type: ignore[arg-type]\n                 encoding=\"utf-8\",\n                 errors=\"replace\",\n+                newline=\"\",\n                 write_through=True,\n             )\n             if targetfd in patchsysdict:",
+    "calls": 2,
+    "dollars": 0.0006310020000000001,
+    "first_grade": "wrong fix",
+    "missing": []
+  },
+  "smart: matplotlib__matplotlib-24177": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6893,6 +6893,11 @@\n             # we return patches, so put it back in the expected order\n             patches.reverse()\n \n+            # Ensure the axis autoscaling takes the step histogram data into account.\n+            # This fixes the issue where density=True with histtype='step' does not\n+            # automatically adjust the y\u2011axis limits.\n+            self.autoscale_view()\n+\n         # If None, make all labels None (via zip_longest below); otherwise,\n         # cast each element to str, but keep a single str as it.\n         labels = [] if label is None else np.atleast_1d(np.asarray(label, str))",
+    "calls": 1,
+    "dollars": 0.001030662,
+    "first_grade": "wrong fix",
+    "missing": [
+      "lib/matplotlib/tests/test_axes.py::test_small_autoscale"
+    ]
+  },
+  "lean: matplotlib__matplotlib-24177": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6893,6 +6893,18 @@\n             # we return patches, so put it back in the expected order\n             patches.reverse()\n \n+            # Ensure that the data limits include the top of the step histogram,\n+            # especially when density=True.  Without this, the y\u2011axis may not be\n+            # autoscaled to show the full height of the histogram.\n+            if density:\n+                # tops already contains the density values (or counts if not\n+                # density).  Add the bottom offset and compute the maximum.\n+                max_top = (np.max(tops) + (bottom if bottom is not None else 0))\n+                # Update the data limits with a point at the rightmost bin edge\n+                # and the maximum height.\n+                self.dataLim.update_from_data_xy(\n+                    np.column_stack([bins, np.full_like(bins, max_top)]))\n+\n         # If None, make all labels None (via zip_longest below); otherwise,\n         # cast each element to str, but keep a single str as it.\n         labels = [] if label is None else np.atleast_1d(np.asarray(label, str))",
+    "calls": 2,
+    "dollars": 0.0012318200000000007,
+    "first_grade": "wrong fix",
+    "missing": [
+      "lib/matplotlib/tests/test_axes.py::test_small_autoscale"
+    ]
+  },
+  "smart: pydata__xarray-4094": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1961,7 +1961,24 @@\n         # pull variables out of datarray\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # select the slice corresponding to the variable and drop the stacked\n+            # dimension\n+            da = self.sel({variable_dim: k}).squeeze(drop=True)\n+\n+            # When a variable does not have all the stacked dimensions (e.g. a\n+            # 1\u2011D variable stacked with a 2\u2011D variable), the resulting DataArray\n+            # will contain coordinate variables that are entirely NaN (the\n+            # missing dimensions).  These NaN\u2011only coordinates cause a conflict\n+            # when the DataArrays are combined into a Dataset.  Drop any\n+            # coordinate that is completely NaN before adding it to the dict.\n+            coords_to_drop = [\n+                c for c in da.coords\n+                if da[c].isnull().all()\n+            ]\n+            if coords_to_drop:\n+                da = da.drop_vars(coords_to_drop)\n+\n+            data_dict[k] = da\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+    "calls": 1,
+    "dollars": 0.00031853199999999984,
+    "first_grade": "wrong fix",
+    "missing": [
+      "xarray/tests/test_dataset.py::TestDataset::test_to_stacked_array_to_unstacked_dataset"
+    ]
+  },
+  "lean: pydata__xarray-4094": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1961,7 +1961,17 @@\n         # pull variables out of datarray\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # select the slice corresponding to the variable and drop the stacked\n+            # dimension coordinate (if present). This avoids conflicts when\n+            # merging the resulting DataArrays into a Dataset, especially for\n+            # variables that did not originally have all stacked dimensions.\n+            da = self.sel({variable_dim: k}).squeeze(drop=True)\n+\n+            # Drop the stacked coordinate (named `dim`) if it exists.\n+            if dim in da.coords:\n+                da = da.drop_vars(dim)\n+\n+            data_dict[k] = da\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+    "calls": 3,
+    "dollars": 0.0009943450000000006,
+    "first_grade": "solved",
+    "missing": []
+  },
+  "smart: pytest-dev__pytest-5262": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -428,6 +428,17 @@\n     def __init__(self, buffer, encoding):\n         self.buffer = buffer\n         self.encoding = encoding\n+\n+    # NOTE: ``mode`` should report a *text* mode (i.e. without the ``b`` flag)\n+    # because callers like youtube\u2011dl inspect ``out.mode`` to decide whether they\n+    # should write ``bytes`` or ``str``.  The underlying ``buffer`` is opened in\n+    # binary mode for correct handling of the captured data, but we hide the\n+    # ``b`` flag here.\n+    @property\n+    def mode(self):\n+        raw_mode = getattr(self.buffer, \"mode\", \"\")\n+        # Remove any ``b`` characters (e.g. ``rb+`` -> ``r+``)\n+        return raw_mode.replace(\"b\", \"\")\n \n     def write(self, obj):\n         if isinstance(obj, six.text_type):",
+    "calls": 1,
+    "dollars": 0.0004543900000000007,
+    "first_grade": "wrong fix",
+    "missing": []
+  },
+  "lean: pytest-dev__pytest-5262": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but the new test never passed.",
+    "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -446,6 +446,18 @@\n     def name(self):\n         \"\"\"Ensure that file.name is a string.\"\"\"\n         return repr(self.buffer)\n+\n+    @property\n+    def mode(self):\n+        \"\"\"Return the underlying mode without the binary flag.\n+\n+        This prevents callers (e.g., youtube\u2011dl) from detecting a binary\n+        mode and attempting to write ``bytes`` to the file, which would\n+        raise ``TypeError`` because :class:`EncodedFile` expects ``str``.\n+        \"\"\"\n+        m = getattr(self.buffer, \"mode\", \"\")\n+        # Strip any ``b`` characters that indicate binary mode.\n+        return m.replace(\"b\", \"\")\n \n     def __getattr__(self, name):\n         return getattr(object.__getattribute__(self, \"buffer\"), name)",
+    "calls": 5,
+    "dollars": 0.001998240999999998,
+    "first_grade": "wrong fix",
+    "missing": []
+  },
+  "smart: scikit-learn__scikit-learn-14983": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- sklearn/model_selection/_split.py\n+++ sklearn/model_selection/_split.py\n@@ -1102,6 +1102,23 @@\n         self.n_repeats = n_repeats\n         self.random_state = random_state\n         self.cvargs = cvargs\n+\n+    def __repr__(self):\n+        \"\"\"Return a string representation of the repeated splitter.\n+\n+        The representation mirrors other cross\u2011validation classes and\n+        includes the relevant parameters (``n_splits`` when applicable,\n+        ``n_repeats`` and ``random_state``).\n+        \"\"\"\n+        params = {}\n+        # ``n_splits`` is stored in ``cvargs`` for KFold/StratifiedKFold.\n+        if 'n_splits' in self.cvargs:\n+            params['n_splits'] = self.cvargs['n_splits']\n+        params['n_repeats'] = self.n_repeats\n+        params['random_state'] = self.random_state\n+\n+        args_str = ', '.join(f\"{k}={repr(v)}\" for k, v in params.items())\n+        return f\"{self.__class__.__name__}({args_str})\"\n \n     def split(self, X, y=None, groups=None):\n         \"\"\"Generates indices to split data into training and test set.",
+    "calls": 2,
+    "dollars": 0.0005903100000000001,
+    "first_grade": "wrong fix",
+    "missing": [
+      "sklearn/model_selection/tests/test_split.py::test_repeated_cv_repr[RepeatedKFold]",
+      "sklearn/model_selection/tests/test_split.py::test_repeated_cv_repr[RepeatedStratifiedKFold]"
+    ]
+  },
+  "lean: scikit-learn__scikit-learn-14983": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- sklearn/model_selection/_split.py\n+++ sklearn/model_selection/_split.py\n@@ -1102,6 +1102,11 @@\n         self.n_repeats = n_repeats\n         self.random_state = random_state\n         self.cvargs = cvargs\n+\n+    def __repr__(self):\n+        \"\"\"Return a string representation of the repeated splitter.\"\"\"\n+        n_splits = self.cvargs.get('n_splits')\n+        return f\"{self.__class__.__name__}(n_splits={n_splits}, n_repeats={self.n_repeats}, random_state={self.random_state})\"\n \n     def split(self, X, y=None, groups=None):\n         \"\"\"Generates indices to split data into training and test set.",
+    "calls": 2,
+    "dollars": 0.0004673019999999993,
+    "first_grade": "wrong fix",
+    "missing": [
+      "sklearn/model_selection/tests/test_split.py::test_repeated_cv_repr[RepeatedKFold]",
+      "sklearn/model_selection/tests/test_split.py::test_repeated_cv_repr[RepeatedStratifiedKFold]"
+    ]
+  },
+  "smart: pylint-dev__pylint-4970": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- pylint/checkers/similar.py\n+++ pylint/checkers/similar.py\n@@ -830,6 +830,12 @@\n \n     def close(self):\n         \"\"\"compute and display similarities on closing (i.e. end of parsing)\"\"\"\n+        # If the minimum similarity lines is set to 0, the duplicate code check\n+        # should be disabled.  Returning early prevents any similarity computation\n+        # and avoids spurious R0801 messages.\n+        if getattr(self, \"min_lines\", None) == 0:\n+            return\n+\n         total = sum(len(lineset) for lineset in self.linesets)\n         duplicated = 0\n         stats = self.stats",
+    "calls": 1,
+    "dollars": 0.0002980719999999999,
+    "first_grade": "wrong fix",
+    "missing": [
+      "tests/checkers/unittest_similar.py::test_set_duplicate_lines_to_zero"
+    ]
+  },
+  "lean: pylint-dev__pylint-4970": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but the new test never passed.",
+    "diff": "--- pylint/checkers/similar.py\n+++ pylint/checkers/similar.py\n@@ -830,6 +830,9 @@\n \n     def close(self):\n         \"\"\"compute and display similarities on closing (i.e. end of parsing)\"\"\"\n+        # If the similarity threshold is zero or negative, skip duplicate detection.\n+        if self.min_lines <= 0:\n+            return\n         total = sum(len(lineset) for lineset in self.linesets)\n         duplicated = 0\n         stats = self.stats",
+    "calls": 4,
+    "dollars": 0.0018734070000000005,
+    "first_grade": "wrong fix",
+    "missing": [
+      "tests/checkers/unittest_similar.py::test_set_duplicate_lines_to_zero"
+    ]
+  },
+  "smart: matplotlib__matplotlib-25311": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- lib/matplotlib/legend.py\n+++ lib/matplotlib/legend.py\n@@ -72,6 +72,33 @@\n         self._update = update\n \n         super().__init__(legend, legend._legend_box, use_blit=use_blit)\n+\n+    # ----------------------------------------------------------------------\n+    # Pickling support\n+    # ----------------------------------------------------------------------\n+    def __getstate__(self):\n+        \"\"\"\n+        Return state for pickling.\n+\n+        The draggable helper holds references to the canvas and other\n+        objects that cannot be pickled (e.g., ``FigureCanvasQTAgg``).  To\n+        allow a ``Figure`` containing a draggable legend to be pickled we\n+        deliberately drop all internal state.  The draggable functionality\n+        will be lost after unpickling, which is acceptable because the\n+        original figure can be re\u2011enabled manually if needed.\n+        \"\"\"\n+        return {}\n+\n+    def __setstate__(self, state):\n+        \"\"\"\n+        Restore state after unpickling.\n+\n+        Since ``__getstate__`` returns an empty dict, there is nothing to\n+        restore.  The instance is re\u2011initialized without any of the\n+        unpickleable references.\n+        \"\"\"\n+        # No state to restore; the object is effectively inert.\n+        pass\n \n     def finalize_offset(self):\n         if self._update == \"loc\":",
+    "calls": 2,
+    "dollars": 0.0005689800000000002,
+    "first_grade": "solved",
+    "missing": []
+  },
+  "lean: matplotlib__matplotlib-25311": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing. The AI says the new test is wrong.",
+    "diff": "--- lib/matplotlib/legend.py\n+++ lib/matplotlib/legend.py\n@@ -78,6 +78,33 @@\n             self._update_loc(self.get_loc_in_canvas())\n         elif self._update == \"bbox\":\n             self._bbox_to_anchor(self.get_loc_in_canvas())\n+\n+    # ----------------------------------------------------------------------\n+    # Pickling support\n+    # ----------------------------------------------------------------------\n+    def __getstate__(self):\n+        \"\"\"\n+        Return state for pickling.\n+\n+        The draggable helper holds references to the canvas and other\n+        objects that cannot be pickled (e.g., ``FigureCanvasQTAgg``).  To\n+        allow a ``Figure`` containing a draggable legend to be pickled we\n+        deliberately drop all internal state.  The draggable functionality\n+        will be lost after unpickling, which is acceptable because the\n+        original figure can be re\u2011enabled manually if needed.\n+        \"\"\"\n+        return {}\n+\n+    def __setstate__(self, state):\n+        \"\"\"\n+        Restore state after unpickling.\n+\n+        Since ``__getstate__`` returns an empty dict, there is nothing to\n+        restore.  The instance is re\u2011initialized without any of the\n+        unpickleable references.\n+        \"\"\"\n+        # No state to restore; the object is effectively inert.\n+        pass\n \n     def _update_loc(self, loc_in_canvas):\n         bbox = self.legend.get_bbox_to_anchor()",
+    "calls": 5,
+    "dollars": 0.0010290170000000001,
+    "first_grade": "solved",
+    "missing": []
+  },
+  "smart: pylint-dev__pylint-6903": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- pylint/lint/run.py\n+++ pylint/lint/run.py\n@@ -75,9 +75,13 @@\n         cpu_count = multiprocessing.cpu_count()\n     else:\n         cpu_count = 1\n+    # Ensure that at least one process is reported. In container environments\n+    # ``_query_cpu`` may return 0 (e.g., when cpu.shares is low), which would\n+    # cause ``multiprocessing.Pool`` to raise ``ValueError``. Clamp the result\n+    # to a minimum of 1.\n     if cpu_share is not None:\n-        return min(cpu_share, cpu_count)\n-    return cpu_count\n+        return max(1, min(cpu_share, cpu_count))\n+    return max(1, cpu_count)\n \n \n UNUSED_PARAM_SENTINEL = object()",
+    "calls": 1,
+    "dollars": 0.000279016,
+    "first_grade": "solved",
+    "missing": []
+  },
+  "lean: pylint-dev__pylint-6903": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- pylint/lint/run.py\n+++ pylint/lint/run.py\n@@ -183,6 +183,11 @@\n                 linter.set_option(\"jobs\", 1)\n             elif linter.config.jobs == 0:\n                 linter.config.jobs = _cpu_count()\n+        # Guard against an invalid job count (e.g., when _cpu_count() returns 0\n+        # due to a mis\u2011calculation).  Raising here avoids the later pickling step\n+        # that would otherwise raise a less clear ``TypeError``.\n+        if linter.config.jobs < 1:\n+            raise ValueError(\"Number of processes must be at least 1\")\n \n         if self._output:\n             try:",
+    "calls": 3,
+    "dollars": 0.000945142999999999,
+    "first_grade": "wrong fix",
+    "missing": [
+      "tests/test_pylint_runners.py::test_pylint_run_jobs_equal_zero_dont_crash_with_cpu_fraction"
+    ]
+  },
+  "smart: astropy__astropy-7166": {
+    "grade": "no fix",
+    "decision": "NO FIX",
+    "reason": "In astropy/utils/introspection.py, this FIND text appears 0 times. It must appear exactly once:\n            if inspect.isfunction(attr):",
+    "diff": "",
+    "calls": 2,
+    "dollars": 0.0007878429999999999,
+    "first_grade": "no fix"
+  },
+  "lean: astropy__astropy-7166": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but no test shows the bug.",
+    "diff": "--- astropy/utils/introspection.py\n+++ astropy/utils/introspection.py\n@@ -399,3 +399,43 @@\n     # This shouldn't happen, though this is the most sensible response if\n     # it does.\n     raise AttributeError(name)\n+\n+\n+class InheritDocstrings(type):\n+    \"\"\"\n+    Metaclass that copies docstrings from base classes to the subclass\n+    for functions and properties that lack a docstring.\n+\n+    This mirrors the behaviour of ``numpy``'s ``doc_inherit`` decorator but\n+    works automatically for any class that uses this metaclass.\n+    \"\"\"\n+\n+    def __new__(mcls, name, bases, attrs):\n+        # Iterate over a copy of the attribute dictionary because we may\n+        # modify it (e.g., replace a property) while iterating.\n+        for attr_name, attr in list(attrs.items()):\n+            # Handle plain functions/methods\n+            if inspect.isfunction(attr) and not attr.__doc__:\n+                for base in bases:\n+                    base_attr = getattr(base, attr_name, None)\n+                    if base_attr and base_attr.__doc__:\n+                        attr.__doc__ = base_attr.__doc__\n+                        break\n+\n+            # Handle properties \u2013 copy the docstring from the getter if missing\n+            elif isinstance(attr, property) and not attr.fget.__doc__:\n+                for base in bases:\n+                    base_attr = getattr(base, attr_name, None)\n+                    if isinstance(base_attr, property) and base_attr.fget.__doc__:\n+                        # Recreate the property preserving fset/fdel but adding doc\n+                        new_prop = property(\n+                            attr.fget,\n+                            attr.fset,\n+                            attr.fdel,\n+                            base_attr.fget.__doc__\n+                        )\n+                        attrs[attr_name] = new_prop\n+                        break\n+\n+        # Create the new class with the possibly\u2011updated attribute dict\n+        return super().__new__(mcls, name, bases, attrs)",
+    "calls": 3,
+    "dollars": 0.0016159599999999996,
+    "first_grade": "wrong fix",
+    "missing": [
+      "astropy/utils/tests/test_misc.py::test_inherit_docstrings"
+    ]
+  }
+}

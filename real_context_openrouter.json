@@ -1,0 +1,86 @@
+{
+  "scikit-learn__scikit-learn-13142": [
+    "sklearn/mixture/base.py::BaseMixture.fit",
+    "sklearn/mixture/base.py::BaseMixture.fit_predict"
+  ],
+  "pytest-dev__pytest-7521": [
+    "src/_pytest/capture.py::CaptureIO.getvalue",
+    "src/_pytest/capture.py::CaptureIO.__init__",
+    "src/_pytest/capture.py::FDCaptureBinary.snap",
+    "src/_pytest/capture.py::FDCapture.snap",
+    "src/_pytest/capture.py::FDCaptureBinary.start",
+    "src/_pytest/capture.py::FDCaptureBinary.__init__",
+    "src/_pytest/capture.py::CaptureFixture.readouterr",
+    "src/_pytest/capture.py::MultiCapture.readouterr",
+    "src/_pytest/capture.py::SysCaptureBinary.start",
+    "src/_pytest/capture.py::SysCaptureBinary.snap"
+  ],
+  "matplotlib__matplotlib-24177": [
+    "lib/matplotlib/axes/_axes.py::Axes.hist"
+  ],
+  "pydata__xarray-4094": [
+    "xarray/core/dataarray.py::DataArray.to_unstacked_dataset",
+    "xarray/core/dataset.py::Dataset.to_stacked_array",
+    "xarray/core/merge.py::merge_core",
+    "xarray/core/merge.py::merge_data_and_coords",
+    "xarray/core/variable.py::Variable.unstack",
+    "xarray/core/merge.py::merge_collected",
+    "xarray/core/merge.py::unique_variable"
+  ],
+  "pytest-dev__pytest-5262": [
+    "src/_pytest/capture.py::EncodedFile.__init__",
+    "src/_pytest/capture.py::EncodedFile.write",
+    "src/_pytest/capture.py::safe_text_dupfile",
+    "src/_pytest/capture.py::CaptureFixture._start",
+    "src/_pytest/capture.py::CaptureFixture.__init__",
+    "src/_pytest/capture.py::CaptureManager._getcapture",
+    "src/_pytest/capture.py::MultiCapture.start_capturing",
+    "src/_pytest/capture.py::SysCapture.start",
+    "src/_pytest/capture.py::CaptureFixture.readouterr"
+  ],
+  "scikit-learn__scikit-learn-14983": [
+    "sklearn/model_selection/_split.py::BaseCrossValidator.__repr__",
+    "sklearn/model_selection/_split.py::_RepeatedSplits.__init__",
+    "sklearn/model_selection/_split.py::RepeatedKFold.__init__",
+    "sklearn/model_selection/_split.py::RepeatedStratifiedKFold.__init__",
+    "sklearn/model_selection/_split.py::BaseShuffleSplit.__repr__",
+    "sklearn/model_selection/_split.py::_RepeatedSplits.get_n_splits",
+    "sklearn/model_selection/_split.py::_RepeatedSplits.split",
+    "sklearn/model_selection/_split.py::BaseCrossValidator.get_n_splits",
+    "sklearn/model_selection/_split.py::BaseCrossValidator.split"
+  ],
+  "pylint-dev__pylint-4970": [
+    "pylint/checkers/similar.py::Similar.__init__",
+    "pylint/checkers/similar.py::hash_lineset",
+    "pylint/checkers/similar.py::SimilarChecker.set_option",
+    "pylint/checkers/similar.py::SimilarChecker.close",
+    "pylint/checkers/similar.py::remove_successives",
+    "pylint/checkers/similar.py::filter_noncode_lines",
+    "pylint/checkers/similar.py::report_similarities",
+    "pylint/config/option.py::_validate"
+  ],
+  "matplotlib__matplotlib-25311": [
+    "lib/matplotlib/legend.py::Legend.set_draggable",
+    "lib/matplotlib/legend.py::DraggableLegend.__init__",
+    "lib/matplotlib/legend.py::DraggableLegend.finalize_offset",
+    "lib/matplotlib/backend_bases.py::FigureCanvasBase.is_saving"
+  ],
+  "pylint-dev__pylint-6903": [
+    "pylint/lint/run.py::_query_cpu",
+    "pylint/lint/run.py::_cpu_count",
+    "pylint/lint/run.py::Run.__init__",
+    "pylint/lint/parallel.py::check_parallel",
+    "pylint/lint/parallel.py::_worker_initialize",
+    "pylint/lint/parallel.py::_worker_check_single_file"
+  ],
+  "astropy__astropy-7166": [
+    "astropy/utils/introspection.py::isinstancemethod",
+    "astropy/utils/introspection.py::_isinstancemethod",
+    "astropy/utils/introspection.py::resolve_name",
+    "astropy/utils/introspection.py::find_mod_objs",
+    "astropy/utils/introspection.py::find_current_module",
+    "astropy/utils/introspection.py::minversion",
+    "astropy/wcs/_docutil.py::_fix",
+    "astropy/wcs/utils.py::custom_wcs_to_frame_mappings.__enter__"
+  ]
+}

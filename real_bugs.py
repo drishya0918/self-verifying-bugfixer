@@ -80,7 +80,7 @@ def run_hidden_tests(bug, fix=""):
     script += "git apply /work/tests.patch || exit 90\n"
     if fix:
         script += "git apply /work/fix.patch || exit 91\n"
-    script += f"timeout -k 5 900 python -m pytest -rfEp --tb=short -p no:cacheprovider {files}\n"
+    script += f"timeout -k 5 900 python -m pytest -rAfEp --tb=short -p no:cacheprovider {files}\n"
 
     with tempfile.TemporaryDirectory() as folder:
         # Bytes, so that Windows does not change the line endings.

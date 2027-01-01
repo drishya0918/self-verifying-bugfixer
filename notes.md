@@ -69,3 +69,22 @@ the run and do not change until it ends.
 
 - astropy-7166 first looked broken. Its pytest is from 2017 and ignores "-rA", so no passed
   test was listed by name. Solution: "-rfEp", checked with pytest 3.3.1 and 9.2.0.
+- That change broke the marking of the two pytest bugs: their official answers also count
+  names printed inside tests, which "-rfEp" hides. Both sides' fixes for pytest-7521 were the
+  same line as the real fix and were still marked wrong. Noticed by reading the fixes.
+  Solution: "-rAfEp" for the hidden tests, checked with six pytest versions, and the real
+  fix must be marked as solved before any AI fix is marked. The saved fixes are marked
+  again without new AI answers.
+
+| Solved (of 10 real bugs) | |
+|---|---|
+| Smart single AI | 5 |
+| Lean team | 5 |
+
+- Both failed on two bugs because the file with the bug was never opened (matplotlib-24177,
+  astropy-7166). The astropy report even names the broken class.
+- The lean team lost pylint-6903 because its own test was wrong.
+- Next version (real_plus.py): searches the project for names in the report without AI, keeps
+  reading and searching before it fixes, and has clearer test instructions.
+- These 10 bugs are practice from now on. The plan to stop after this exam was changed, so the
+  new version has to prove itself on 10 new bugs, picked by the same rules, in one run.

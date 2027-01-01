@@ -123,14 +123,22 @@ def own_tests(files, names):
     return [name for name in files if PurePosixPath(name).name in wanted][:4]
 
 
-def run_tests(bug, test_files, changed=None, new_test=None, hidden=False):
-    """Run test files on the project. Returns the names of passed tests and the output."""
+def run_tests(bug, test_files, changed=None, new_test=None, hidden=False, patch="", strip=1):
+    """Run test files on the project. Returns the names of passed tests, the output and the exit code.
+
+    The fix is either a dictionary of changed files or a patch.
+    """
     command = "source /opt/miniconda3/bin/activate testbed\ncd /testbed\ncp -r /work/files/. /testbed/\n"
     if hidden:
         command += "git apply /work/tests.patch || exit 90\n"
+    if patch:
+        command += f"git apply -p{strip} /work/fix.patch || exit 91\n"
     names = " ".join(f"'{name}'" for name in test_files)
     command += "echo PROJECT_READY\n"
-    command += f"timeout -k 5 900 python -m pytest -rfEp --tb=short -p no:cacheprovider {names}\n"
+    # A also lists names printed inside tests, and the official answers of pytest's own bugs count
+    # those. Very old versions ignore A, so f, E and p are there as well.
+    option = "-rAfEp" if hidden else "-rfEp"
+    command += f"timeout -k 5 900 python -m pytest {option} --tb=short -p no:cacheprovider {names}\n"
 
     with tempfile.TemporaryDirectory() as folder:
         everything = dict(changed or {})
@@ -143,6 +151,7 @@ def run_tests(bug, test_files, changed=None, new_test=None, hidden=False):
             path.write_bytes(text.encode())  # bytes: Windows must not change line endings
         if hidden:
             (Path(folder) / "tests.patch").write_bytes(bug["hidden_tests"].encode())
+        (Path(folder) / "fix.patch").write_bytes(patch.encode())
         result = docker(bug, folder, command)
 
     output = (result.stdout + result.stderr).decode("utf-8", errors="replace")

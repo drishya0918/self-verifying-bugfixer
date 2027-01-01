@@ -137,14 +137,36 @@ def lean_team(bug, files, task, wanted):
     return "ASK HUMAN", None, f"No good fix after 3 attempts. Last problem:\n{problem}"
 
 
+def missing_tests(bug, **fix):
+    """Hidden tests that should pass with this fix but do not. Empty means solved."""
+    tests = [name for name in changed_files(bug["hidden_tests"]) if name.endswith(".py")]
+    passed, _, _ = run_tests(bug, tests, hidden=True, **fix)
+    return sorted(set(bug["must_be_fixed"] + bug["must_still_work"]) - passed)
+
+
 def grade(bug, decision, changed):
     if decision != "ACCEPT":
         return "no fix"
-    tests = [name for name in changed_files(bug["hidden_tests"]) if name.endswith(".py")]
-    passed, _, _ = run_tests(bug, tests, changed, hidden=True)
-    fixed = set(bug["must_be_fixed"]) <= passed
-    nothing_broken = set(bug["must_still_work"]) <= passed
-    return "solved" if fixed and nothing_broken else "wrong fix"
+    return "wrong fix" if missing_tests(bug, changed=changed) else "solved"
+
+
+def mark_again(bugs, results):
+    """Mark the saved fixes again, without any AI. The real fix must be marked as solved first."""
+    for bug in bugs:
+        keys = [key for key in (f"smart: {bug['id']}", f"lean: {bug['id']}") if key in results]
+        print(f"\n{bug['id']}")
+        wrong = missing_tests(bug, patch=bug["correct_patch"])
+        print("  the real fix:", f"PROBLEM, marked wrong because of {wrong[:5]}" if wrong else "marked as solved, good")
+        for key in keys:
+            row = results[key]
+            row.setdefault("first_grade", row["grade"])
+            if wrong:
+                row["grade"] = "left out"
+            elif row["decision"] == "ACCEPT":
+                row["missing"] = missing_tests(bug, patch=row["diff"] + "\n", strip=0)
+                row["grade"] = "wrong fix" if row["missing"] else "solved"
+            print(f"  {key.split(':')[0]}: {row['first_grade']} -> {row['grade']} {row.get('missing', [])[:5]}")
+        save(RESULTS_FILE, results)
 
 
 def as_diff(files, changed):
@@ -168,15 +190,22 @@ def show_scores(results):
         rows = [r for key, r in results.items() if key.startswith(system)]
         grades = [r["grade"] for r in rows]
         print(f"\n{system.upper()} ({len(rows)} bugs)")
-        for name in ["solved", "wrong fix", "no fix"]:
+        for name in ["solved", "wrong fix", "no fix", "left out"]:
             print(f"  {name:10} {grades.count(name)}")
         print(f"  {'AI calls':10} {sum(r['calls'] for r in rows)}")
         print(f"  {'cost':10} ${sum(r['dollars'] for r in rows):.4f}")
 
 
 if __name__ == "__main__":
-    # python real_exam.py <id> runs one bug, python real_exam.py runs all of them
+    # python real_exam.py        -> all bugs
+    # python real_exam.py <id>   -> one bug
+    # python real_exam.py again  -> only mark the saved fixes again, no AI
     bugs = json.loads(BUGS_FILE.read_text(encoding="utf-8"))
+    if sys.argv[1:] == ["again"]:
+        results = load(RESULTS_FILE)
+        mark_again(bugs, results)
+        show_scores(results)
+        sys.exit()
     bugs = [bug for bug in bugs if len(sys.argv) < 2 or bug["id"] == sys.argv[1]]
     contexts, results = load(CONTEXT_FILE), load(RESULTS_FILE)
 
