@@ -1,0 +1,57 @@
+{
+  "single: truncate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def truncate(text, limit):\n    \"\"\"Shorten text to at most limit characters. Text that is cut ends with '...'.\"\"\"\n    if len(text) > limit:\n        if limit > 3:\n            return text[:limit - 3] + \"...\"\n        else:\n            return text[:limit]\n    return text"
+  },
+  "team: truncate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "```python\ndef truncate(text, limit):\n    \"\"\"Shorten text to at most limit characters. Text that is cut ends with '...'.\"\"\"\n    ellipsis = \"...\"\n    if len(text) > limit:\n        # Ensure the result, including the ellipsis, does not exceed the limit.\n        if limit > len(ellipsis):\n            return text[: limit - len(ellipsis)] + ellipsis\n        # If the limit is too small to fit the ellipsis, just truncate without it.\n        return text[:limit]\n    return text\n```"
+  },
+  "single: rotate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def rotate(items, k):\n    \"\"\"Move the last item to the front, k times. k can be bigger than the list.\"\"\"\n    n = len(items)\n    if n == 0:\n        return items\n    k %= n\n    return items[-k:] + items[:-k]"
+  },
+  "team: rotate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def rotate(items, k):\n    \"\"\"Move the last item to the front, k times. k can be bigger than the list.\"\"\"\n    n = len(items)\n    if n == 0:\n        return items\n    k %= n\n    return items[-k:] + items[:-k]"
+  },
+  "single: format_price": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def format_price(cents):\n    \"\"\"Turn a number of cents into a price like '$12.34'.\"\"\"\n    return f\"${cents // 100}.{cents % 100:02d}\""
+  },
+  "team: format_price": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def format_price(cents):\n    \"\"\"Turn a number of cents into a price like '$12.34'.\"\"\"\n    return f\"${cents // 100}.{cents % 100:02d}\""
+  },
+  "single: top_student": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def top_student(scores):\n    \"\"\"Return the name with the highest score. On a tie, the name first in the alphabet wins.\"\"\"\n    max_score = max(scores.values())\n    top_names = [name for name, score in scores.items() if score == max_score]\n    return min(top_names)"
+  },
+  "team: top_student": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "fix": "def top_student(scores):\n    \"\"\"Return the name with the highest score. On a tie, the name first in the alphabet wins.\"\"\"\n    max_score = max(scores.values())\n    top_names = [name for name, score in scores.items() if score == max_score]\n    return min(top_names)"
+  },
+  "single: minutes_between": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def minutes_between(start, end):\n    \"\"\"Minutes from start to end on a 24-hour clock. The end can be after midnight.\"\"\"\n    h1, m1 = start.split(\":\")\n    h2, m2 = end.split(\":\")\n    diff = (int(h2) * 60 + int(m2)) - (int(h1) * 60 + int(m1))\n    if diff < 0:\n        diff += 24 * 60\n    return diff"
+  },
+  "team: minutes_between": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def minutes_between(start, end):\n    \"\"\"Minutes from start to end on a 24-hour clock. The end can be after midnight.\"\"\"\n    h1, m1 = start.split(\":\")\n    h2, m2 = end.split(\":\")\n    start_minutes = int(h1) * 60 + int(m1)\n    end_minutes = int(h2) * 60 + int(m2)\n    diff = end_minutes - start_minutes\n    if diff < 0:\n        diff += 24 * 60\n    return diff"
+  },
+  "single: flatten": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def flatten(items):\n    \"\"\"Turn nested lists into one flat list. Text stays in one piece.\"\"\"\n    result = []\n    for item in items:\n        if isinstance(item, list):\n            result.extend(flatten(item))\n        else:\n            result.append(item)\n    return result"
+  }
+}
