@@ -1,0 +1,68 @@
+{
+  "check": "OK",
+  "wanted": [
+    "astropy/units/decorators.py::QuantityInput.__call__",
+    "astropy/units/decorators.py::QuantityInput.as_decorator",
+    "astropy/units/decorators.py::QuantityInput.__init__"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -220,7 +220,14 @@\n             # Call the original function with any equivalencies in force.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n-            if wrapped_signature.return_annotation is not inspect.Signature.empty:\n+            # Only attempt to convert the return value if a return annotation is\n+            # provided *and* it is not ``None``.  ``None`` is a valid annotation for\n+            # functions that intentionally return nothing (e.g. ``__init__``), and\n+            # attempting to call ``.to`` on a ``None`` return value raises an\n+            # ``AttributeError``.  This check preserves the original behaviour for\n+            # annotated return units while fixing the bug for ``-> None`` cases.\n+            if (wrapped_signature.return_annotation is not inspect.Signature.empty and\n+                    wrapped_signature.return_annotation is not None):\n                 return return_.to(wrapped_signature.return_annotation)\n             else:\n                 return return_",
+    "calls": 1,
+    "dollars": 0.000174798
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -220,7 +220,8 @@\n             # Call the original function with any equivalencies in force.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n-            if wrapped_signature.return_annotation is not inspect.Signature.empty:\n+            if (wrapped_signature.return_annotation is not inspect.Signature.empty\n+                    and wrapped_signature.return_annotation is not None):\n                 return return_.to(wrapped_signature.return_annotation)\n             else:\n                 return return_",
+    "calls": 1,
+    "dollars": 0.000500518
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "All checks passed.",
+    "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -220,8 +220,14 @@\n             # Call the original function with any equivalencies in force.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n-            if wrapped_signature.return_annotation is not inspect.Signature.empty:\n-                return return_.to(wrapped_signature.return_annotation)\n+            # Only attempt to convert the return value to a unit if a\n+            # non\u2011empty, non\u2011None return annotation is present.  A ``None``\n+            # annotation (e.g. ``def __init__(...) -> None``) should be ignored,\n+            # otherwise ``return_`` (which is ``None`` for constructors) would be\n+            # passed to ``.to`` causing an ``AttributeError``.\n+            ret_ann = wrapped_signature.return_annotation\n+            if ret_ann is not inspect.Signature.empty and ret_ann is not None:\n+                return return_.to(ret_ann)\n             else:\n                 return return_\n ",
+    "calls": 2,
+    "dollars": 0.0003394140000000001
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -220,7 +220,16 @@\n             # Call the original function with any equivalencies in force.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n-            if wrapped_signature.return_annotation is not inspect.Signature.empty:\n+            # If a return annotation is present, attempt to convert the return value\n+            # to the annotated unit *only* when the function actually returns a non-None\n+            # value.  Constructors (or any function annotated with ``-> None``)\n+            # return ``None`` and should not be passed to ``.to`` which would raise\n+            # an ``AttributeError``.  This mirrors the intended behaviour of the\n+            # ``quantity_input`` decorator: the unit conversion is applied when a\n+            # quantity is returned, otherwise the original return value (including\n+            # ``None``) is passed through unchanged.\n+            if (wrapped_signature.return_annotation is not inspect.Signature.empty\n+                    and return_ is not None):\n                 return return_.to(wrapped_signature.return_annotation)\n             else:\n                 return return_",
+      "test": [
+        "astropy/units/tests/test_reproduce_bug.py",
+        "# -*- coding: utf-8 -*-\n# Licensed under a 3-clause BSD style license - see LICENSE.rst\n\n\"\"\"Reproduce the bug where ``quantity_input`` fails for a constructor\nannotated with ``-> None``.\n\nPrior to the fix in ``astropy.units.decorators``, decorating ``__init__``\nwith a ``None`` return annotation caused an ``AttributeError`` because the\ndecorator attempted to call ``.to`` on the ``None`` value returned by the\nconstructor.\n\"\"\"\n\nimport pytest\n\nfrom ... import units as u\n\n\ndef test_init_return_annotation_none_raises_before_fix():\n    \"\"\"Instantiate a class with ``quantity_input`` on ``__init__``.\n\n    The test verifies that the decorator does not raise an exception when the\n    return type is ``None``.  If the bug is present, this test would raise an\n    ``AttributeError``.\n    \"\"\"\n\n    class PoC(object):\n        @u.quantity_input\n        def __init__(self, voltage: u.V) -> None:\n            self.voltage = voltage\n\n    # This call should succeed without error.\n    obj = PoC(2.0 * u.V)\n    assert isinstance(obj.voltage, u.Quantity)\n    assert obj.voltage.unit == u.V\n"
+      ],
+      "calls": 17,
+      "dollars": 0.005341922
+    },
+    {
+      "grade": "solved",
+      "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -220,8 +220,16 @@\n             # Call the original function with any equivalencies in force.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n-            if wrapped_signature.return_annotation is not inspect.Signature.empty:\n-                return return_.to(wrapped_signature.return_annotation)\n+            # ``return_annotation`` may be ``inspect.Signature.empty`` (no\n+            # annotation) or ``None`` (explicit ``-> None`` return type).  The\n+            # latter is common for ``__init__`` methods.  In that case we must\n+            # avoid treating ``None`` as a unit and trying to call ``.to`` on the\n+            # return value, which would raise an ``AttributeError``.  Only\n+            # perform unit conversion when a non-``None`` annotation is\n+            # provided.\n+            return_ann = wrapped_signature.return_annotation\n+            if return_ann is not inspect.Signature.empty and return_ann is not None:\n+                return return_.to(return_ann)\n             else:\n                 return return_\n ",
+      "test": [
+        "astropy/units/tests/test_reproduce_bug.py",
+        "\"\"\"Test that reproduces the ``quantity_input`` decorator bug.\n\nPrior to the fix, decorating an ``__init__`` method with a return type hint of\n``None`` caused an ``AttributeError`` because the decorator attempted to call\n``.to`` on the ``None`` return value.  The fix adds a guard to skip conversion\nwhen the annotation is ``None``.\n\nThis test ensures that the bug is exercised (i.e., calling the constructor\nwith a valid quantity does not raise an exception) and will pass after the fix.\n\"\"\"\n\nimport pytest\n\nfrom ... import units as u\n\n\ndef test_quantity_input_init_return_none_annotation():\n    \"\"\"Instantiate a class whose ``__init__`` is ``quantity_input`` decorated.\n\n    The decorator validates the ``voltage`` argument and the method returns\n    ``None`` as normal for ``__init__``.  No exception should be raised.\n    \"\"\"\n\n    class PoC(object):\n        @u.quantity_input\n        def __init__(self, voltage: u.V) -> None:\n            self.voltage = voltage\n\n    # Valid quantity should not raise.\n    instance = PoC(1 * u.V)\n    assert isinstance(instance.voltage, u.Quantity)\n    assert instance.voltage.unit == u.V\n"
+      ],
+      "calls": 17,
+      "dollars": 0.004418737
+    },
+    {
+      "grade": "solved",
+      "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -218,9 +218,24 @@\n                                     arg, valid_targets, self.equivalencies)\n \n             # Call the original function with any equivalencies in force.\n+            # Execute the original function under any equivalencies that were\n+            # specified in the decorator. ``return_`` may be ``None`` \u2013 for\n+            # example when decorating ``__init__`` methods that are annotated\n+            # with ``-> None``.  In that case we must avoid trying to call ``.to``\n+            # on ``None``.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n+            # ``inspect.Signature.empty`` indicates that no return annotation was\n+            # provided.  If a return annotation is present we normally convert the\n+            # return value to the annotated unit via ``Quantity.to``.  However,\n+            # when the annotation is ``None`` (the literal ``None`` used to\n+            # annotate ``__init__``) or the function actually returns ``None``\n+            # we should skip the conversion and simply return the value.\n             if wrapped_signature.return_annotation is not inspect.Signature.empty:\n+                # Do not attempt conversion if either the annotation is ``None``\n+                # or the returned value is ``None``.\n+                if (wrapped_signature.return_annotation is None) or (return_ is None):\n+                    return return_\n                 return return_.to(wrapped_signature.return_annotation)\n             else:\n                 return return_",
+      "test": [
+        "astropy/units/tests/test_reproduce_bug.py",
+        "\"\"\"Tests for the ``units.quantity_input`` decorator handling of ``None``\nreturn annotations.\n\nThe decorator historically attempted to call ``.to`` on the function's return\nvalue when a return annotation was present.  This broke ``__init__`` methods that\nare annotated with ``-> None`` because ``__init__`` always returns ``None`` and\n``None`` does not provide a ``.to`` method.  The fix ensures that a ``None``\nannotation (or a ``None`` return value) bypasses the conversion step.\n\"\"\"\n\nimport pytest\n\n# The tests import ``units`` from the astropy package using the relative import\n# pattern employed throughout the test suite.\nfrom ... import units as u\n\n\ndef test_quantity_input_init_with_none_return_annotation():\n    \"\"\"A class whose ``__init__`` is decorated with ``quantity_input`` and\n    annotated to return ``None`` should construct without raising an exception.\n    \"\"\"\n\n    class PoC(object):\n        @u.quantity_input\n        def __init__(self, voltage: u.V) -> None:\n            # Store the value for later verification \u2013 ``voltage`` should have been\n            # converted to a ``Quantity`` by the decorator.\n            self.voltage = voltage\n\n    # Instantiating the class with a quantity should succeed and the stored\n    # attribute should be a ``Quantity`` with the correct unit.\n    instance = PoC(1.0 * u.V)\n    assert isinstance(instance.voltage, u.Quantity)\n    assert instance.voltage.unit == u.V\n"
+      ],
+      "calls": 14,
+      "dollars": 0.00362677
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 1 of 3 agents found this fix.",
+    "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -220,7 +220,16 @@\n             # Call the original function with any equivalencies in force.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n-            if wrapped_signature.return_annotation is not inspect.Signature.empty:\n+            # If a return annotation is present, attempt to convert the return value\n+            # to the annotated unit *only* when the function actually returns a non-None\n+            # value.  Constructors (or any function annotated with ``-> None``)\n+            # return ``None`` and should not be passed to ``.to`` which would raise\n+            # an ``AttributeError``.  This mirrors the intended behaviour of the\n+            # ``quantity_input`` decorator: the unit conversion is applied when a\n+            # quantity is returned, otherwise the original return value (including\n+            # ``None``) is passed through unchanged.\n+            if (wrapped_signature.return_annotation is not inspect.Signature.empty\n+                    and return_ is not None):\n                 return return_.to(wrapped_signature.return_annotation)\n             else:\n                 return return_",
+    "calls": 48,
+    "dollars": 0.013387429
+  }
+}

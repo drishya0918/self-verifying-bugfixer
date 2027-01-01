@@ -1,0 +1,862 @@
+THINKS: We need to understand the bug. The described bug: dataLims get replaced by inf for charts with twinx if ax1 is a stackplot. The issue is likely due to Matplotlib's MplAxes transformation or something like an update in get_data_transform. Let's search for dataLims or related function in the code.
+SAYS: 
+
+TOOL search: {"path": "", "query": "dataLim", "max_results": 20}
+ANSWER: ./galleries/tutorials/artists.py:519:#     In [271]: print(ax.dataLim.bounds)
+./doc/missing-references.json:379:    "Axes.dataLim": [
+./doc/users/prev_whats_new/whats_new_0.98.4.rst:242:    updating dataLim.  This is used to fix autoscaling problems that
+./doc/users/prev_whats_new/changelog.rst:1797:    dataLim.  This 
+
+... 5168 letters left out ...
+
+mit of the given line, updating self.dataLim.
+./lib/matplotlib/axes/_base.py:2338:            # For backwards compatibility we update the dataLim with the
+./lib/matplotlib/axes/_base.py:2356:        self.dataLim.update_from_path(data_path,
+./lib/matplotlib/axes/_base.py:2463:        self.dataLim.ignore(True)
+./lib/matplotlib/axes/_base.py:2464:        self.dataLim.set_points(mtransforms.Bbox.null().get_points())
+... and more. Search in a smaller folder or for something rarer.
+
+THINKS: The bug occurs in Matplotlib. However, the repository we have is probably a copy of matplotlib version in this environment. We need to find the code that updates dataLim when a new artist is added, maybe the bug is in the part handling stackplot with twin axes. Let's search for stackplot in the repo.
+SAYS: 
+
+TOOL search: {"path": "", "query": "stackplot", "max_results": 20}
+ANSWER: ./galleries/plot_types/basic/stackplot.py:3:stackplot(x, y)
+./galleries/plot_types/basic/stackplot.py:5:See `~matplotlib.axes.Axes.stackplot`
+./galleries/plot_types/basic/stackplot.py:22:ax.stackplot(x, y)
+./galleries/examples/lines_bars_and_markers/stackplot_demo.py:31:ax.stackplot(year, population_by_continent.values
+
+... 5538 letters left out ...
+
+", data=data, colors=["C0", "C1", "C2"])
+./lib/matplotlib/tests/test_axes.py:3014:@image_comparison(['stackplot_test_baseline'], remove_text=True)
+./lib/matplotlib/tests/test_axes.py:3015:def test_stackplot_baseline():
+./lib/matplotlib/tests/test_axes.py:3033:    axs[0, 0].stackplot(range(100), d.T, baseline='zero')
+./lib/matplotlib/tests/test_axes.py:3034:    axs[0, 1].stackplot(range(100), d.T, baseline='sym')
+... and more. Search in a smaller folder or for something rarer.
+
+THINKS: Let's open the file that implements stackplot.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/stackplot.py", "line_start": 1, "line_end": 400}
+ANSWER: lib/matplotlib/stackplot.py, lines 1 to 127 of 127
+1: """
+2: Stacked area plot for 1D arrays inspired by Douglas Y'barbo's stackoverflow
+3: answer:
+4: https://stackoverflow.com/q/2225995/
+5: 
+6: (https://stackoverflow.com/users/66549/doug)
+7: """
+8: 
+9: import itertools
+10: 
+11: import numpy as np
+12: 
+13: from matplot
+
+... 3966 letters left out ...
+
+t(labels, None),
+117:                              **kwargs)
+118:     coll.sticky_edges.y[:] = [0]
+119:     r = [coll]
+120: 
+121:     # Color between array i-1 and array i
+122:     for i in range(len(y) - 1):
+123:         r.append(axes.fill_between(x, stack[i, :], stack[i + 1, :],
+124:                                    facecolor=next(colors),
+125:                                    label=next(labels, None),
+126:                                    **kwargs))
+127:     return r
+
+THINKS: The stackplot function uses fill_between, which creates PolyCollection. Possibly dataLim update occurs when a PolyCollection added, and it updates dataLim based on its path bounds. The issue is that twinx axes share same x-axis but have separate y axes. Plotting a stackplot on ax1 (by calling ax1.stackplot(...)) creates a PolyCollection that sits on ax1, which may have dataLim covering the y dimension of all the stacked layers; and this dataLim should be updated accordingly. However, something about twin axes modifies the view or the dataLim incorrectly: The bug says after calling ax1.stackplot(...) then ax2 = ax1.twinx() and ax2.plot(...). For a stackplot in ax1 and a plot in ax2, a bug arises: after calling plot on ax2, ax1's dataLim intervaly becomes inf, -inf (i.e., dataLim got set to infinite maybe due to code handling both axes?). The code likely sets dataLim for each axis when handling sharex but maybe uses same dataLim for both? Might be that the PolyCollection has a large dataLim or heals incorrectly causing computed dataLim to become infinite in some scenarios.
+
+Let's find where the dataLim gets updated for fill_between or for PolyCollection. Search fill_between:
+SAYS: 
+
+TOOL search: {"path": "", "query": "fill_between", "max_results": 20}
+ANSWER: ./galleries/plot_types/basic/fill_between.py:3:fill_between(x, y1, y2)
+./galleries/plot_types/basic/fill_between.py:6:See `~matplotlib.axes.Axes.fill_between`.
+./galleries/plot_types/basic/fill_between.py:23:ax.fill_between(x, y1, y2, alpha=.5, linewidth=0)
+./galleries/examples/shapes_and_collections/hatch_style_refere
+
+... 6802 letters left out ...
+
+n for NumPy 1.24+)
+./doc/users/prev_whats_new/github_stats_3.6.1.rst:44:* :ghpull:`24115`: Fix mask lookup in fill_between for NumPy 1.24+
+./doc/users/prev_whats_new/github_stats_3.6.1.rst:123:* :ghissue:`24106`: [Bug]: fill_between gives IndexError with numpy 1.24.0.dev
+./doc/users/prev_whats_new/github_stats_3.1.2.rst:115:* :ghpull:`14818`: Backport PR #14510 on branch v3.1.x (Improve example for fill_between)
+... and more. Search in a smaller folder or for something rarer.
+
+THINKS: Let's open the code for fill_between. It's part of Axes._axes.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_axes.py", "line_start": 1, "line_end": 500}
+ANSWER: lib/matplotlib/axes/_axes.py, lines 1 to 300 of 8446
+1: import functools
+2: import itertools
+3: import logging
+4: import math
+5: from numbers import Integral, Number, Real
+6: 
+7: import numpy as np
+8: from numpy import ma
+9: 
+10: import matplotlib as mpl
+11: import matplotlib.category  # Register category unit converte
+
+... 10963 letters left out ...
+
+          case. If they are not, they are truncated to the smaller length.
+291: 
+292:         labels : list of str, optional
+293:             A list of labels to show next to the artists.
+294:             Use this together with *handles*, if you need full control on what
+295:             is shown in the legend and the automatic mechanism described above
+296:             is not sufficient.
+297: 
+298:         Returns
+299:         -------
+300:         `~matplotlib.legend.Legend`
+
+THINKS: The important part is how dataLim gets updated. Let's search for "update_datalim" or where dataLim update occurs.
+SAYS: 
+
+TOOL search: {"path": "", "query": "update_datalim", "max_results": 20}
+ANSWER: ./doc/missing-references.json:381:      "lib/matplotlib/axes/_base.py:docstring of matplotlib.axes._base._AxesBase.update_datalim:1"
+./doc/users/prev_whats_new/github_stats_3.3.0.rst:979:* :ghpull:`16025`: Deprecate update_datalim_bounds.
+./doc/users/prev_whats_new/changelog.rst:2031:    Bugfix: [ 2013963 ] update_data
+
+... 1840 letters left out ...
+
+tlib/axes/_axes.py:7088:            self.update_datalim([(edges[0], np.min(baseline))])
+./lib/matplotlib/axes/_axes.py:7091:            self.update_datalim([(np.min(baseline), edges[0])])
+./lib/matplotlib/axes/_base.pyi:234:    def update_datalim(
+./lib/matplotlib/contour.py:923:        self.axes.update_datalim([self._mins, self._maxs])
+./lib/matplotlib/tri/_tripcolor.py:146:    ax.update_datalim(corners)
+./lib/matplotlib/image.py:999:        self.axes.update_datalim(corners)
+
+THINKS: Open Axes._base (class _AxesBase) around function update_datalim.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 2450, "line_end": 2550}
+ANSWER: lib/matplotlib/axes/_base.py, lines 2450 to 2550 of 4591
+2450:     def relim(self, visible_only=False):
+2451:         """
+2452:         Recompute the data limits based on current artists.
+2453: 
+2454:         At present, `.Collection` instances are not supported.
+2455: 
+2456:         Parameters
+2457:         ----------
+
+... 4202 letters left out ...
+
+et.
+2543:             if axis is None:
+2544:                 continue
+2545:             # Check for units in the kwargs, and if present update axis.
+2546:             units = kwargs.pop(f"{axis_name}units", axis.units)
+2547:             if self.name == "polar":
+2548:                 # Special case: polar supports "thetaunits"/"runits".
+2549:                 polar_units = {"x": "thetaunits", "y": "runits"}
+2550:                 units = kwargs.pop(polar_units[axis_name], units)
+
+THINKS: The key code about ignoring existing limits is in the beginning of relim, but update_datalim uses update_from_data_xy. While the bug describes that after ax2.plot(...), ax1.dataLim intervaly becomes infinite. Something likely sets the dataLim value incorrectly for ax1 after adding a new artist to ax2. Let's find where dataLim updates happen per addition of artists. Usually each artist adds its data via the add methods like `add_collection`, `add_line` perhaps. Let's search in axes._axes for additions.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/axes/_axes.py", "query": "add_line", "max_results": 20}
+ANSWER: 782:        self.add_line(l)
+850:        self.add_line(l)
+924:        # Like add_line, but correctly handling data limits.
+1720:            self.add_line(line)
+3586:            self.add_line(data_line)
+3722:                        self.add_line(mlines.Line2D([theta], [r], marker=ms,
+3727:                    self.add_line(l)
+8080:            self.add_line(ret)
+
+THINKS: Open around these sections.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_axes.py", "line_start": 600, "line_end": 1100}
+ANSWER: lib/matplotlib/axes/_axes.py, lines 600 to 899 of 8446
+600:         For example if we want to have a second scale for the data plotted on
+601:         the yaxis.
+602: 
+603:         %(_secax_docstring)s
+604: 
+605:         Examples
+606:         --------
+607:         Add a secondary Axes that converts from radians to degr
+
+... 11141 letters left out ...
+
+     xy1, xy2 : (float, float)
+886:             Points for the line to pass through.
+887:             Either *xy2* or *slope* has to be given.
+888:         slope : float, optional
+889:             The slope of the line. Either *xy2* or *slope* has to be given.
+890: 
+891:         Returns
+892:         -------
+893:         `.Line2D`
+894: 
+895:         Other Parameters
+896:         ----------------
+897:         **kwargs
+898:             Valid kwargs are `.Line2D` properties
+899: 
+
+THINKS: Our bug: dataLim for ax1 becomes infinite after ax2 plot. Let's track usage of update_datalim for add methods specifically adding PolyCollection (which stackplot adds). The stackplot uses axes.fill_between, which likely adds a PolyCollection. Let's inspect fill_between code.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/axes/_axes.py", "query": "def fill_between", "max_results": 20}
+ANSWER: 5486:    def fill_between(self, x, y1, y2=0, where=None, interpolate=False,
+5500:    def fill_betweenx(self, y, x1, x2=0, where=None,
+
+THINKS: 
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_axes.py", "line_start": 5450, "line_end": 5600}
+ANSWER: lib/matplotlib/axes/_axes.py, lines 5450 to 5600 of 8446
+5450:             else:
+5451:                 # Handle scalar dep2 (e.g. 0): the fill should go all
+5452:                 # the way down to 0 even if none of the dep1 sample points do.
+5453:                 start = indslice[0], dep2slice[0]
+5454:                 
+
+... 6306 letters left out ...
+
+erpolation method to either up- or
+5593:             downsample the data.
+5594: 
+5595:             If *interpolation* is 'none', then for the ps, pdf, and svg
+5596:             backends no down- or upsampling occurs, and the image data is
+5597:             passed to the backend as a native image.  Note that different ps,
+5598:             pdf, and svg viewers may display these raw pixels differently. On
+5599:             other backends, 'none' is the same as 'nearest'.
+5600: 
+
+THINKS: Looking at fill_between: after constructing polys and PolyCollection, they compute pts based on the fill (points) and then call self.update_datalim(pts, updatex=up_x, updatey=up_y), and then add_collection with autolim=False.
+
+Thus, the dataLim update for stackplot occurs after collecting those points.
+
+Now the bug: when you do a stackplot on ax1, call ax1.stackplot(...). In that function, they use axes.fill_between (which calls fill_between code above). The stackplot code also modifies "first_line", "stack" etc...
+
+But the dataLims for ax1 should be set by fill_between's self.update_datalim. The bug appears only when adding twin axes ax1.twinx() then plot on ax2, which for some reason calls the other axis to update dataLim perhaps incorrectly for both axes.
+
+Possibility: the Axes.twinx method creates a new axes object that shares x-axis but uses different y-axis but perhaps not independent dataLim objects? Probably the dataLim is propagate through sharing. Let's inspect Axes.twinx implementation.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/axes/_base.py", "query": "twinx", "max_results": 20}
+ANSWER: 4012:                                mode=None, twinx=False, twiny=False):
+4060:        if twinx or mode == "y":
+4092:                            mode=None, twinx=False, twiny=False):
+4121:        twinx : bool
+4128:            bbox, direction=direction, mode=mode, twinx=twinx, twiny=twiny)
+4129:        if not twinx and mode != "y":
+4397:        """Make a twinx Axes of self. This is used for twinx and twiny."""
+4416:    def twinx(self):
+4433:        For those who are 'picking' artists while using twinx, pick
+
+THINKS: Let's open the relevant sections.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 3980, "line_end": 4240}
+ANSWER: lib/matplotlib/axes/_base.py, lines 3980 to 4240 of 4591
+3980:         self._navigate_mode = b
+3981: 
+3982:     def _get_view(self):
+3983:         """
+3984:         Save information required to reproduce the current view.
+3985: 
+3986:         This method is called before a view is changed, such as during a pan or zoom
+
+
+... 10554 letters left out ...
+
+ust ignore invalid limits (typically, underflow in log-scale).
+4228:         points[~valid] = None
+4229:         return points
+4230: 
+4231:     def drag_pan(self, button, key, x, y):
+4232:         """
+4233:         Called when the mouse moves during a pan operation.
+4234: 
+4235:         Parameters
+4236:         ----------
+4237:         button : `.MouseButton`
+4238:             The pressed mouse button.
+4239:         key : str or None
+4240:             The pressed key, if any.
+
+THINKS: Scrolling near twinx method.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 4360, "line_end": 4520}
+ANSWER: lib/matplotlib/axes/_base.py, lines 4360 to 4520 of 4591
+4360:         self.apply_aspect(
+4361:             locato
+
+[...]
+
+    getattr(self, f"share{name}")(share)
+1376:             else:
+1377:                 axis._set_scale("linear")
+1378:                 axis._set_lim(0, 1, auto=True)
+1379:         self._update_transScale()
+1380: 
+
+THINKS: Twins have some shared logic around view limits and data limits maybe in autoscale_view. Look for functions after autoscale? Search for "autoscale_view".Search for autoscale_view.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/axes/_base.py", "query": "autoscale_view", "max_results": 20}
+ANSWER: 849:            self.autoscale_view(**{f"scale{name}": scale
+857:    def _request_autoscale_view(self, axis="all", tight=None):
+2074:                self.autoscale_view(tight=False)
+2081:                    self.autoscale_view(tight=True)
+2084:                    self.autoscale_view(tight=True)
+2448:        self._reque
+
+... 479 letters left out ...
+
+scale_view("y", tight=tight)
+2800:    def autoscale_view(self, tight=None, scalex=True, scaley=True):
+2816:            `autoscale_view` (the initial value is False, but the default style
+2833:        autoscale_view.
+2836:        not be changed by autoscale_view().
+3264:        Because the locator is involved in autoscaling, `~.Axes.autoscale_view`
+3273:            Parameter passed to `~.Axes.autoscale_view`.
+3298:                self._request_autoscale_view(name, tight=tight)
+
+THINKS: Open autoscale_view definition in axes/_base.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 2780, "line_end": 2840}
+ANSWER: lib/matplotlib/axes/_base.py, lines 2780 to 2840 of 4591
+2780:         else:
+2781:             if axis in ['x', 'both']:
+2782:                 self.set_autoscalex_on(bool(enable))
+2783:                 scalex = self.get_autoscalex_on()
+2784:             else:
+2785:                 scalex = False
+2786:             if ax
+
+... 1926 letters left out ...
+
+after the artist has been added to an Axes instance.  In that
+2832:         case, use :meth:`matplotlib.axes.Axes.relim` prior to calling
+2833:         autoscale_view.
+2834: 
+2835:         If the views of the Axes are fixed, e.g. via `set_xlim`, they will
+2836:         not be changed by autoscale_view().
+2837:         See :meth:`matplotlib.axes.Axes.autoscale` for an alternative.
+2838:         """
+2839:         if tight is not None:
+2840:             self._tight = bool(tight)
+
+THINKS: Continue.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 2840, "line_end": 2910}
+ANSWER: lib/matplotlib/axes/_base.py, lines 2840 to 2910 of 4591
+2840:             self._tight = bool(tight)
+2841: 
+2842:         x_stickies = y_stickies = np.array([])
+2843:         if self.use_sticky_edges:
+2844:             if self._xmargin and scalex and self.get_autoscalex_on():
+2845:                 x_stickies = np.sort(
+
+... 3205 letters left out ...
+
+ inverse_trans = transform.inverted()
+2903:             x0, x1 = axis._scale.limit_range_for_scale(x0, x1, minimum_minpos)
+2904:             x0t, x1t = transform.transform([x0, x1])
+2905:             delta = (x1t - x0t) * margin
+2906:             if not np.isfinite(delta):
+2907:                 delta = 0  # If a bound isn't finite, set margin to zero.
+2908:             x0, x1 = inverse_trans.transform([x0t - delta, x1t + delta])
+2909: 
+2910:             # Apply sticky bounds.
+
+CHECKS at 70%: You have not changed the project's code yet, so the bug is still there. Go on with your tools.
+
+THINKS: We need to confirm the bug reproduces. Write a test reproducing the symptom, run it. Let's create a test file in the test directory. We need to locate where project's tests are. Search for a `tests` folder.
+SAYS: 
+
+TOOL print_tree: {"path": "", "depth": 2}
+ANSWER: ./
+./CITATION.bib
+./CODE_OF_CONDUCT.md
+./INSTALL.rst
+./LICENSE/
+./LICENSE/LICENSE
+./LICENSE/LICENSE_AMSFONTS
+./LICENSE/LICENSE_BAKOMA
+./LICENSE/LICENSE_CARLOGO
+./LICENSE/LICENSE_COLORBREWER
+./LICENSE/LICENSE_COURIERTEN
+./LICENSE/LICENSE_JSXTOOLS_RESIZE_OBSERVER
+./LICENSE/LICENSE_QHULL
+./LICENSE/LICENSE_QT4_EDITOR
+./LIC
+
+... 1571 letters left out ...
+
+onverters.cpp
+./src/py_converters.h
+./src/py_exceptions.h
+./src/tri/
+./tmp/
+./tmp/tmp2fuxdau8.o
+./tmp/tmpms5oruj9.o
+./tmp/tmpn0kzys4r.o
+./tools/
+./tools/README.txt
+./tools/boilerplate.py
+./tools/cache_zenodo_svg.py
+./tools/check_typehints.py
+./tools/create_DejaVuDisplay.sh
+./tools/embed_js.py
+./tools/gh_api.py
+./tools/github_stats.py
+./tools/make_icons.py
+./tools/memleak.py
+./tools/run_examples.py
+./tools/subset.py
+./tools/triage_tests.py
+./tools/visualize_tests.py
+./tox.ini
+
+
+THINKS: The tests are under lib/matplotlib/tests (maybe have many). Let's inspect that path.
+SAYS: 
+
+TOOL print_tree: {"path": "lib/matplotlib/tests", "depth": 2}
+ANSWER: lib/matplotlib/tests/
+lib/matplotlib/tests/Courier10PitchBT-Bold.pfb
+lib/matplotlib/tests/README
+lib/matplotlib/tests/__init__.py
+lib/matplotlib/tests/baseline_images/
+lib/matplotlib/tests/baseline_images/dviread/
+lib/matplotlib/tests/baseline_images/pngsuite/
+lib/matplotlib/tests/baseline_images/test_agg/
+lib/matplotl
+
+... 5651 letters left out ...
+
+sts/test_widgets.py
+lib/matplotlib/tests/tinypages/
+lib/matplotlib/tests/tinypages/README.md
+lib/matplotlib/tests/tinypages/_static/
+lib/matplotlib/tests/tinypages/conf.py
+lib/matplotlib/tests/tinypages/included_plot_21.rst
+lib/matplotlib/tests/tinypages/index.rst
+lib/matplotlib/tests/tinypages/nestedpage/
+lib/matplotlib/tests/tinypages/nestedpage2/
+lib/matplotlib/tests/tinypages/range4.py
+lib/matplotlib/tests/tinypages/range6.py
+lib/matplotlib/tests/tinypages/some_plots.rst
+
+
+THINKS: We need to add a new test that reproduces the bug with the described functionality. Let's create test in lib/matplotlib/tests/test_twinned_axes.py or similar. The test should do:
+
+```
+import matplotlib.pyplot as plt
+def print_interval(ax):
+    return ax.dataLim.intervaly
+
+def test_dataLim_twinx_stackplot():
+    fig, ax1 = plt.subplots()
+    ax1.stackplot(['16 May', '17 May'], [-22.71770833333, 26.5849999999999])
+    # After stackplot, check that dataLim intervaly not infinite
+
+... 1090 letters left out ...
+
+ling ax2.plot, when we query ax1.dataLim.intervaly, it's inf values. That implies that ax1's dataLim got corrupted, likely because some operation iterated over its siblings (which includes ax1?) and called relim on them all? No, not automatically.
+
+Let's try reproducing manually with a quick script to see internal calls.
+
+I want to instrument: after ax2.plot, maybe something triggers a call to relim or autoscale on ax1 that modifies dataLim.
+
+The call to plot returns a Line2D and perhaps triggers the axes to request autoscale? `Axes.plot` will add line and then call `self.autoscale_view` if needed? Let's inspect `Axes.plot` in axes/_axes maybe calls `self._update_line_limits` etc. Search for 'def plot' in Axes.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/axes/_axes.py", "query": "def plot", "max_results": 20}
+ANSWER: 1474:    def plot(self, *args, scalex=True, scaley=True, data=None, **kwargs):
+1729:    def plot_date(self, x, y, fmt='o', tz=None, xdate=True, ydate=False,
+
+THINKS: Open plot method.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_axes.py", "line_start": 1450, "line_end": 1500}
+ANSWER: lib/matplotlib/axes/_axes.py, lines 1450 to 1500 of 8446
+1450:                        if len(_p) > 0]
+1451:             # if we have any non-empty positions, try to autoscale
+1452:             if len(min_max) > 0:
+1453:                 mins, maxes = zip(*min_max)
+1454:                 minpos = np.min(mins)
+1455:       
+
+... 1654 letters left out ...
+
+  >>> plot(y, 'r+')     # ditto, but with red plusses
+1493: 
+1494:         You can use `.Line2D` properties as keyword arguments for more
+1495:         control on the appearance. Line properties and *fmt* can be mixed.
+1496:         The following two calls yield identical results:
+1497: 
+1498:         >>> plot(x, y, 'go--', linewidth=2, markersize=12)
+1499:         >>> plot(x, y, color='green', marker='o', linestyle='dashed',
+1500:         ...      linewidth=2, markersize=12)
+
+THINKS: Continue later where it adds lines etc.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_axes.py", "line_start": 1500, "line_end": 1580}
+ANSWER: lib/matplotlib/axes/_axes.py, lines 1500 to 1580 of 8446
+1500:         ...      linewidth=2, markersize=12)
+1501: 
+1502:         When conflicting with *fmt*, keyword arguments take precedence.
+1503: 
+1504: 
+1505:         **Plotting labelled data**
+1506: 
+1507:         There's a convenient way for plotting objects with 
+
+... 2613 letters left out ...
+
+
+1570: 
+1571:             These arguments cannot be passed as keywords.
+1572: 
+1573:         fmt : str, optional
+1574:             A format string, e.g. 'ro' for red circles. See the *Notes*
+1575:             section for a full description of the format strings.
+1576: 
+1577:             Format strings are just an abbreviation for quickly setting
+1578:             basic line properties. All of these and more can also be
+1579:             controlled by keyword arguments.
+1580: 
+
+THINKS: Continue where plot adds the line.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_axes.py", "line_start": 1580, "line_end": 1650}
+ANSWER: lib/matplotlib/axes/_axes.py, lines 1580 to 1650 of 8446
+1580: 
+1581:             This argument cannot be passed as keyword.
+1582: 
+1583:         data : indexable object, optional
+1584:             An object with labelled data. If given, provide the label names to
+1585:             plot in *x* and *y*.
+1586: 
+1587:    
+
+... 2357 letters left out ...
+
+40:         Other combinations such as ``[color][marker][line]`` are also
+1641:         supported, but note that their parsing may be ambiguous.
+1642: 
+1643:         **Markers**
+1644: 
+1645:         =============   ===============================
+1646:         character       description
+1647:         =============   ===============================
+1648:         ``'.'``         point marker
+1649:         ``','``         pixel marker
+1650:         ``'o'``         circle marker
+
+THINKS: Continue.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_axes.py", "line_start": 1650, "line_end": 1720}
+ANSWER: lib/matplotlib/axes/_axes.py, lines 1650 to 1720 of 8446
+1650:         ``'o'``         circle marker
+1651:         ``'v'``         triangle_down marker
+1652:         ``'^'``         triangle_up marker
+1653:         ``'<'``         triangle_left marker
+1654:         ``'>'``         triangle_right marker
+1655:         ``
+
+... 2362 letters left out ...
+
+x into the default property cycle.
+1712: 
+1713:         If the color is the only part of the format string, you can
+1714:         additionally use any  `matplotlib.colors` spec, e.g. full names
+1715:         (``'green'``) or hex strings (``'#008000'``).
+1716:         """
+1717:         kwargs = cbook.normalize_kwargs(kwargs, mlines.Line2D)
+1718:         lines = [*self._get_lines(*args, data=data, **kwargs)]
+1719:         for line in lines:
+1720:             self.add_line(line)
+
+THINKS: Continue after adding lines.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_axes.py", "line_start": 1720, "line_end": 1760}
+ANSWER: lib/matplotlib/axes/_axes.py, lines 1720 to 1760 of 8446
+1720:             self.add_line(line)
+1721:         if scalex:
+1722:             self._request_autoscale_view("x")
+1723:         if scaley:
+1724:             self._request_autoscale_view("y")
+1725:         return lines
+1726: 
+1727:     @_preprocess_data(replace_n
+
+... 1139 letters left out ...
+
+ing to this method.
+1750: 
+1751:         Parameters
+1752:         ----------
+1753:         x, y : array-like
+1754:             The coordinates of the data points. If *xdate* or *ydate* is
+1755:             *True*, the respective values *x* or *y* are interpreted as
+1756:             :ref:`Matplotlib dates <date-format>`.
+1757: 
+1758:         fmt : str, optional
+1759:             The plot format string. For details, see the corresponding
+1760:             parameter in `.plot`.
+
+THINKS: Thus plot adds line then requests autoscale for x and y axes.
+
+Important: When calling plot on ax2, it will request autoscale on that axis (ax2). The autoscale_view method includes logic to compute combined data limits across shared axes (not twinned). It looks at self._shared_axes for 'y' and for 'x'. But twinx axes share same x-axis and have separate y. According to earlier code, twinx sets `sharex`, but not sharey. Actually, twinx is a twinned axes (share x). So they share x axis, not y, so `_shared_axes["x"]` includes both ax1 and ax2, but `_shared_axes["x"]` already includes them because twinx modifies `sharex`. Wait: twinx implementation likely sets self._sharex attribute? Let's inspect twinx method in Axes._base for linking axes.Search for "def twinx".
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 4370, "line_end": 4440}
+ANSWER: lib/matplotlib/axes/_base.py, lines 4370 to 4440 of 4591
+4370:         bb.append(axbbox)
+4371: 
+4372:         for title in [self.title, self._left_title, self._right_title]:
+4373:             if title.get_visible():
+4374:                 bt = title.get_window_extent(renderer)
+4375:                 if for_layout_only an
+
+... 2558 letters left out ...
+
+instance
+4430: 
+4431:         Notes
+4432:         -----
+4433:         For those who are 'picking' artists while using twinx, pick
+4434:         events are only called for the artists in the top-most Axes.
+4435:         """
+4436:         ax2 = self._make_twin_axes(sharex=self)
+4437:         ax2.yaxis.tick_right()
+4438:         ax2.yaxis.set_label_position('right')
+4439:         ax2.yaxis.set_offset_position('right')
+4440:         ax2.set_autoscalex_on(self.get_autoscalex_on())
+
+THINKS: The code for twinx does not share y. So autoscale_view on ax2 will be separate.
+
+Now, after plot on ax2, autoscale_view of ax2 will compute data limits for shared axes? It will look at self._shared_axes["x"] (sharex) which includes ax1 and ax2 because they share x. It will compute values using dataLim.intervalx of both axes. For y, sharey is separate, it will only include ax2's own dataLim intervaly... Wait: In autoscale_view's code for each axis, they compute values from `se
+
+... 1388 letters left out ...
+
+dataLim for its own axis? Indeed, autoscale_view then subsequently uses `self._request_autoscale_view()`, not directly altering dataLim. The actual dataLim of ax1 should remain unchanged.
+
+Probably the issue occurs at the moment of creating twin axes. In `twinx`, they set adjustable to 'datalim' for both axes. This ensures that viewLim adjustments based on dataLim. But the bug is that after the second axis adds data, the first axis's dataLim gets reset to null Bbox (inf). That could be a bug in `Axes._set_adjustable` that sets something to ignore existing data limits for all twins? Let's examine set_adjustable('datalim') implementation. Search for `_set_adjustable` in that class.Search for `def set_adjustable`.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/axes/_base.py", "query": "def set_adjustable", "max_results": 20}
+ANSWER: 1697:    def set_adjustable(self, adjustable, share=False):
+
+THINKS: Open around that.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 1670, "line_end": 1710}
+ANSWER: lib/matplotlib/axes/_base.py, lines 1670 to 1710 of 4591
+1670:             axes = [self]
+1671: 
+1672:         for ax in axes:
+1673:             ax._aspect = aspect
+1674: 
+1675:         if adjustable is None:
+1676:             adjustable = self._adjustable
+1677:         self.set_adjustable(adjustable, share=share)  # Ha
+
+... 789 letters left out ...
+
+    """
+1699:         Set how the Axes adjusts to achieve the required aspect ratio.
+1700: 
+1701:         Parameters
+1702:         ----------
+1703:         adjustable : {'box', 'datalim'}
+1704:             If 'box', change the physical dimensions of the Axes.
+1705:             If 'datalim', change the ``x`` or ``y`` data limits.
+1706: 
+1707:         share : bool, default: False
+1708:             If ``True``, apply the settings to all shared Axes.
+1709: 
+1710:         See Also
+
+THINKS: Continue.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 1710, "line_end": 1760}
+ANSWER: lib/matplotlib/axes/_base.py, lines 1710 to 1760 of 4591
+1710:         See Also
+1711:         --------
+1712:         matplotlib.axes.Axes.set_aspect
+1713:             For a description of aspect handling.
+1714: 
+1715:         Notes
+1716:         -----
+1717:         Shared Axes (of which twinned Axes are a special case)
+
+... 1643 letters left out ...
+
+height to width.
+1748: 
+1749:         The box aspect is ``None`` (i.e. chosen depending on the available
+1750:         figure space) unless explicitly specified.
+1751: 
+1752:         See Also
+1753:         --------
+1754:         matplotlib.axes.Axes.set_box_aspect
+1755:             for a description of box aspect.
+1756:         matplotlib.axes.Axes.set_aspect
+1757:             for a description of aspect handling.
+1758:         """
+1759:         return self._box_aspect
+1760: 
+
+THINKS: The set_adjustable only sets `_adjustable` attribute per axis. Nothing else.
+
+Thus bug might not be from adjustable.
+
+Read code for `Axes.relim` again that sets dataLim to null Bbox and then recompute. Possibly twinx triggers an autoscale view on both axes at some point (maybe when linking axes). Might be in `Axes._make_twin_axes` after joining twinned axes, they call `self._twinned_axes.join(self, twin)`. That join may trigger a change to the position but not to dataLim.
+
+Ho
+
+... 361 letters left out ...
+
+oscale_view for axis 'y' calculates values from shared_axes['y'] siblings; that includes only ax2. However, while doing this, it also modifies viewLim but not dataLim. But perhaps `autoscale_view` also implicitly clears or resets dataLim for siblings if certain conditions are met. Let's examine autoscale_view at top. It first decides if scalex or scaley. Then may call `_request_autoscale_view` which sets a flag `self._stale_viewlims[name]` maybe. Then `_unstale_viewLim` updates view limits of siblings.
+
+Specifically, autoscale_view calls `_request_autoscale_view` which signals container after adding line triggers autoscale for that axis. The code for `_request_autoscale_view` is earlier. Let's open that method.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 850, "line_end": 910}
+ANSWER: lib/matplotlib/axes/_base.py, lines 850 to 910 of 4591
+850:                                    for name, scale in need_scale.items()})
+851: 
+852:     @property
+853:     def viewLim(self):
+854:         self._unstale_viewLim()
+855:         return self._viewLim
+856: 
+857:     def _request_autoscale_view(self, axis="all", 
+
+... 2038 letters left out ...
+
+dBbox(self._viewLim, self.transScale))
+903: 
+904:         # The parentheses are important for efficiency here -- they
+905:         # group the last two (which are usually affines) separately
+906:         # from the first (which, with log-scaling can be non-affine).
+907:         self.transData = self.transScale + (self.transLimits + self.transAxes)
+908: 
+909:         self._xaxis_transform = mtransforms.blended_transform_factory(
+910:             self.transData, self.transAxes)
+
+THINKS: Thus autoscale updates viewLim, not dataLim. So why dataLim changes? Possibly due to call to `self.dataLim.ignore(True)` inside `relim`, but that is unrelated.
+
+Wait, maybe after plotting on ax2 with twinx, some call to `ax1.relim()` is indirectly triggered during autoscaling due to shared aspect? Perhaps because the axes are twinned and their aspect ratio may be adjusted when autoscale view is requested. Look at `_unstale_viewLim` method again: It collects `need_scale` based
+
+... 25 letters left out ...
+
+`self.autoscale_view` for each sibling. In that call, scalex/scaley flags are passed. But autoscale_view might call `_set_lim_and_transforms`, but also maybe call `self.relim()` at some point? Actually scale only changes viewLim. Does autoscale_view call `self.render`? No.
+
+Let's search for where dataLim may be set automatically. For instance in `Axes._update_line_limits`, they may call `self.update_datalim`, but that is for line addition. However for some lines, `update_datalim` may be called for each line. The code that updates line limits maybe sets the dataLim to contain path bounds for each line. There is method `_update_line_limits`. Search for that.Search in axes/_base or _axes for `_update_line_limits`.
+SAYS: 
+
+TOOL search: {"path": "", "query": "_update_line_limits", "max_results": 20}
+ANSWER: ./lib/matplotlib/axes/_base.py:2294:        self._update_line_limits(line)
+./lib/matplotlib/axes/_base.py:2313:    def _update_line_limits(self, line):
+./lib/matplotlib/axes/_base.py:2405:            # As in _update_line_limits, but for axvspan.
+./lib/matplotlib/axes/_base.py:2470:                    self._update_line_limits(artist)
+
+THINKS: Open it.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 2290, "line_end": 2330}
+ANSWER: lib/matplotlib/axes/_base.py, lines 2290 to 2330 of 4591
+2290:         self._set_artist_props(line)
+2291:         if line.get_clip_path() is None:
+2292:             line.set_clip_path(self.patch)
+2293: 
+2294:         self._update_line_limits(line)
+2295:         if not line.get_label():
+2296:             line.set_label(
+
+... 959 letters left out ...
+
+ta:
+2324:             data_path = path
+2325:         elif any(line_trf.contains_branch_seperately(self.transData)):
+2326:             # Compute the transform from line coordinates to data coordinates.
+2327:             trf_to_data = line_trf - self.transData
+2328:             # If transData is affine we can use the cached non-affine component
+2329:             # of line's path (since the non-affine part of line_trf is
+2330:             # entirely encapsulated in trf_to_data).
+
+THINKS: Continue.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 2330, "line_end": 2370}
+ANSWER: lib/matplotlib/axes/_base.py, lines 2330 to 2370 of 4591
+2330:             # entirely encapsulated in trf_to_data).
+2331:             if self.transData.is_affine:
+2332:                 line_trans_path = line._get_transformed_path()
+2333:                 na_path, _ = line_trans_path.get_transformed_path_and_affine()
+233
+
+... 1350 letters left out ...
+
+x, updatey=updatey)
+2359:         self.ignore_existing_data_limits = False
+2360: 
+2361:     def add_patch(self, p):
+2362:         """
+2363:         Add a `.Patch` to the Axes; return the patch.
+2364:         """
+2365:         _api.check_isinstance(mpatches.Patch, p=p)
+2366:         self._set_artist_props(p)
+2367:         if p.get_clip_path() is None:
+2368:             p.set_clip_path(self.patch)
+2369:         self._update_patch_limits(p)
+2370:         self._children.append(p)
+
+THINKS: The `_update_line_limits` uses `self.ignore_existing_data_limits` flag which was set in `relim` to True, then after update, set to False. But at the start, this is default False maybe. Setting `dataLim.ignore(True)` resets points to null? Actually, relim sets `self.dataLim.ignore(True)` and sets its points to null and sets `self.ignore_existing_data_limits=True`, then goes through all children calling `_update_line_limits`. `_update_line_limits` uses `self.ignore_existing_dat
+
+... 867 letters left out ...
+
+ething to dataLim differently. Let's examine code for PolyCollection. Search for the code responsible for data limit of PolyCollection objects. The update_datalim for polygons likely uses `self.update_datalim(corners)`, where corners is a tuple of (xmin, ymin), (xmax, ymax). That likely updates dataLim via check of ignore flag? In fill_between code previously we saw `self.update_datalim(corners)`. That's the method defined earlier: `def update_datalim(self, xys, updatex=True, updatey=True): ...`. This method probably uses `self.ignore_existing_data_limits` as in code? Let's find its definition. Search for `def update_datalim` (we saw earlier around line 2455). Let's open that region.We'll scroll near line 2455.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/axes/_base.py", "line_start": 2420, "line_end": 2490}
+ANSWER: lib/matplotlib/axes/_base.py, lines 2420 to 2490 of 4591
+2420:         self._children.append(tab)
+2421:         if tab.get_clip_path() is None:
+2422:             tab.set_clip_path(self.patch)
+2423:         tab._remove_method = self._children.remove
+2424:         return tab
+2425: 
+2426:     def add_container(self, conta
+
+... 2411 letters left out ...
+
+ currently, the Bbox will ignore its limits and set
+2481:         the bound to be the bounds of the xydata (*xys*). Otherwise, it will
+2482:         compute the bounds of the union of its current data and the data in
+2483:         *xys*.
+2484: 
+2485:         Parameters
+2486:         ----------
+2487:         xys : 2D array-like
+2488:             The points to include in the data limits Bbox. This can be either
+2489:             a list of (x, y) tuples or a (N, 2) array.
+2490: 

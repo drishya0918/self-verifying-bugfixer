@@ -1,0 +1,68 @@
+{
+  "check": "OK",
+  "wanted": [
+    "lib/matplotlib/figure.py::Figure.__setstate__",
+    "lib/matplotlib/backends/backend_macosx.py::FigureCanvasMac.__init__",
+    "lib/matplotlib/backend_bases.py::FigureCanvasBase.__init__"
+  ],
+  "smart": {
+    "grade": "wrong fix",
+    "reason": "",
+    "diff": "--- lib/matplotlib/backend_bases.py\n+++ lib/matplotlib/backend_bases.py\n@@ -1653,7 +1653,12 @@\n         self.toolbar = None  # NavigationToolbar2 will set me\n         self._is_idle_drawing = False\n         # We don't want to scale up the figure DPI more than once.\n-        figure._original_dpi = figure.dpi\n+        # Only set the original DPI the first time the canvas is created.\n+        # Subsequent calls (e.g., after unpickling which re\u2011initialises the\n+        # canvas via FigureCanvasBase) should preserve the already\u2011scaled\n+        # DPI to avoid repeated scaling on high\u2011DPI (Retina) displays.\n+        if not hasattr(figure, \"_original_dpi\"):\n+            figure._original_dpi = figure.dpi\n         self._device_pixel_ratio = 1\n         super().__init__()  # Typically the GUI widget init (if any).\n ",
+    "calls": 1,
+    "dollars": 0.00031061
+  },
+  "think": {
+    "grade": "wrong fix",
+    "reason": "",
+    "diff": "--- lib/matplotlib/backend_bases.py\n+++ lib/matplotlib/backend_bases.py\n@@ -1653,7 +1653,8 @@\n         self.toolbar = None  # NavigationToolbar2 will set me\n         self._is_idle_drawing = False\n         # We don't want to scale up the figure DPI more than once.\n-        figure._original_dpi = figure.dpi\n+        if not hasattr(figure, \"_original_dpi\"):\n+            figure._original_dpi = figure.dpi\n         self._device_pixel_ratio = 1\n         super().__init__()  # Typically the GUI widget init (if any).\n ",
+    "calls": 1,
+    "dollars": 0.00206535
+  },
+  "lean": {
+    "grade": "wrong fix",
+    "reason": "Broke nothing, but no test shows the bug.",
+    "diff": "--- lib/matplotlib/backend_bases.py\n+++ lib/matplotlib/backend_bases.py\n@@ -1653,7 +1653,13 @@\n         self.toolbar = None  # NavigationToolbar2 will set me\n         self._is_idle_drawing = False\n         # We don't want to scale up the figure DPI more than once.\n-        figure._original_dpi = figure.dpi\n+        # Preserve the original DPI only the first time the canvas is\n+        # instantiated.  Subsequent calls (e.g. after unpickling a figure)\n+        # should not overwrite ``_original_dpi`` because the backend may\n+        # recompute the DPI based on the device pixel ratio, leading to\n+        # repeated scaling on high\u2011DPI (Retina) displays.\n+        if not hasattr(figure, \"_original_dpi\"):\n+            figure._original_dpi = figure.dpi\n         self._device_pixel_ratio = 1\n         super().__init__()  # Typically the GUI widget init (if any).\n ",
+    "calls": 3,
+    "dollars": 0.0007944570000000001
+  },
+  "agents": [
+    {
+      "grade": "wrong fix",
+      "diff": "--- lib/matplotlib/backend_bases.py\n+++ lib/matplotlib/backend_bases.py\n@@ -1653,7 +1653,18 @@\n         self.toolbar = None  # NavigationToolbar2 will set me\n         self._is_idle_drawing = False\n         # We don't want to scale up the figure DPI more than once.\n-        figure._original_dpi = figure.dpi\n+        # ``figure._original_dpi`` stores the DPI before any HiDPI scaling is\n+        # applied.  When a Figure is pickled and later unpickled a new\n+        # ``FigureCanvasBase`` is instantiated and this ``__init__`` runs again.\n+        # The original implementation overwrote ``_original_dpi`` with the\n+        # (potentially already scaled) ``figure.dpi`` which caused the DPI to be\n+        # multiplied by the device pixel ratio on each unpickle.  This bug\n+        # manifested on macOS (especially M1 hardware) where the backend set a\n+        # device pixel ratio of 2, resulting in the figure DPI doubling on each\n+        # unpickle.  To preserve the true original DPI we only set the attribute\n+        # if it does not exist yet.\n+        if not hasattr(figure, \"_original_dpi\"):\n+            figure._original_dpi = figure.dpi\n         self._device_pixel_ratio = 1\n         super().__init__()  # Typically the GUI widget init (if any).\n ",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Test reproducing the DPI-doubling bug when pickling a Figure.\n\nThe original bug manifested on macOS (especially on M1 hardware) where a\nFigure's ``dpi`` attribute doubled after each unpickle because the original DPI\nwas overwritten on re\u2011initialising the canvas.  The fix in\n``FigureCanvasBase.__init__`` prevents this by only setting\n``figure._original_dpi`` if it does not already exist.\n\nThis test checks that the DPI stays constant across a pickle\u2011unpickle round\u2011\ntrip, even when the high\u2011DPI scaling is applied manually before pickling.\n\"\"\"\n\nimport pickle\n\nimport matplotlib.pyplot as plt\n\n\ndef test_dpi_not_doubled_on_unpickle():\n    # Create a figure and record its original DPI.\n    fig = plt.figure()\n    original_dpi = fig.dpi\n\n    # Simulate a HiDPI device pixel ratio, which normally would double the DPI.\n    fig.canvas._set_device_pixel_ratio(2)\n    assert fig.dpi == original_dpi * 2\n\n    # Pickle and unpickle the figure.\n    data = pickle.dumps(fig)\n    fig_unpickled = pickle.loads(data)\n\n    # The DPI should be unchanged after the round\u2011trip.\n    assert fig_unpickled.dpi == fig.dpi\n\n    # Apply the same device pixel ratio again.  The DPI must not double a second\n    # time.\n    fig_unpickled.canvas._set_device_pixel_ratio(2)\n    assert fig_unpickled.dpi == fig.dpi\n\n    # Cleanup.\n    plt.close(fig)\n    plt.close(fig_unpickled)\n"
+      ],
+      "calls": 41,
+      "dollars": 0.017922447
+    },
+    {
+      "grade": "wrong fix",
+      "diff": "--- lib/matplotlib/backend_bases.py\n+++ lib/matplotlib/backend_bases.py\n@@ -1653,7 +1653,15 @@\n         self.toolbar = None  # NavigationToolbar2 will set me\n         self._is_idle_drawing = False\n         # We don't want to scale up the figure DPI more than once.\n-        figure._original_dpi = figure.dpi\n+        # ``figure._original_dpi`` is used by ``FigureCanvasBase._set_device_pixel_ratio``\n+        # to compute the *new* DPI as ``ratio * figure._original_dpi``.  When a Figure\n+        # is unpickled ``FigureCanvasBase.__init__`` is called again, which would\n+        # normally overwrite ``_original_dpi`` with the already\u2011scaled DPI.  This\n+        # causes the DPI to be multiplied repeatedly (e.g. doubled on each\n+        # load on Hi\u2011DPI displays such as the M1 Mac).  Preserve the original DPI\n+        # by only setting the attribute if it does not already exist.\n+        if not hasattr(figure, \"_original_dpi\"):\n+            figure._original_dpi = figure.dpi\n         self._device_pixel_ratio = 1\n         super().__init__()  # Typically the GUI widget init (if any).\n ",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Reproduce the DPI-doubling bug that occurred when unpickling a Figure.\n\nThe original report demonstrated that on macOS (M1) the DPI of a figure would\ndouble after each ``pickle.load``.  The underlying cause was a repeated reset of\n``figure._original_dpi`` in ``FigureCanvasBase.__init__``.  The fix ensures the\noriginal DPI is only stored once, preventing cumulative scaling.\n\nThis test mirrors the behaviour described in the bug report: it manually\napplies a device\u2011pixel\u2011ratio of ``2`` (doubling the DPI) and then pickles and\nunpickles the figure.  The DPI after loading should be unchanged \u2013 i.e. the bug\nshould no longer manifest.\n\"\"\"\n\nimport pickle\n\nimport matplotlib.pyplot as plt\n\n\ndef test_figure_dpi_not_doubled_after_pickle():\n    # Create a figure and record its original DPI.\n    fig = plt.figure()\n    orig_dpi = fig.dpi\n\n    # Simulate a Hi\u2011DPI display by setting the device pixel ratio to 2.  This\n    # scales the figure DPI to ``orig_dpi * 2`` and also stores ``_original_dpi``\n    # on the figure.\n    fig.canvas._set_device_pixel_ratio(2)\n    assert fig.dpi == orig_dpi * 2\n\n    # Pickle and unpickle the figure.  The new canvas created during\n    # unpickling starts with a device pixel ratio of 1.\n    data = pickle.dumps(fig)\n    fig2 = pickle.loads(data)\n\n    # Now simulate the backend automatically applying the device pixel ratio\n    # again (as would happen on a Hi\u2011DPI screen when the canvas is re\u2011created).\n    # The DPI should stay at ``orig_dpi * 2`` \u2013 i.e. it must not double a second\n    # time.\n    fig2.canvas._set_device_pixel_ratio(2)\n    assert fig2.dpi == orig_dpi * 2\n"
+      ],
+      "calls": 56,
+      "dollars": 0.023410377000000003
+    },
+    {
+      "grade": "wrong fix",
+      "diff": "--- lib/matplotlib/backend_bases.py\n+++ lib/matplotlib/backend_bases.py\n@@ -1653,7 +1653,21 @@\n         self.toolbar = None  # NavigationToolbar2 will set me\n         self._is_idle_drawing = False\n         # We don't want to scale up the figure DPI more than once.\n-        figure._original_dpi = figure.dpi\n+        # ``FigureCanvasBase`` is called during unpickling (via ``Figure.__setstate__``)\n+        # which creates a new canvas for an already\u2011existing ``Figure``.  The\n+        # original implementation unconditionally overwrote ``figure._original_dpi``\n+        # with the *current* ``figure.dpi``.  After a figure has already been\n+        # scaled for a Hi\u2011DPI display (e.g. on an M1 Mac where the device pixel\n+        # ratio is ``2``), ``figure.dpi`` is already the scaled DPI.  Overwriting\n+        # ``_original_dpi`` therefore loses the true original DPI and causes a\n+        # second scaling when the backend reapplies the device pixel ratio \u2013 the\n+        # DPI doubles on each unpickle.\n+        #\n+        # To avoid this, only set ``_original_dpi`` if it does not already exist.\n+        # This preserves the original DPI across pickling/unpickling cycles and\n+        # ensures the DPI is scaled at most once.\n+        if not hasattr(figure, \"_original_dpi\"):\n+            figure._original_dpi = figure.dpi\n         self._device_pixel_ratio = 1\n         super().__init__()  # Typically the GUI widget init (if any).\n ",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Reproduce the DPI\u2011doubling bug that occurred when unpickling a Figure.\n\nOn macOS (especially on Apple Silicon where the display scale factor is 2),\n``FigureCanvasBase`` creates a new canvas during ``Figure.__setstate__``.  The\noriginal implementation overwrote ``figure._original_dpi`` with the already\nscaled ``figure.dpi``.  When the backend reapplied the device pixel ratio, the DPI\nwas scaled a second time, causing exponential growth.\n\nThe test manually applies a scaling factor before pickling, then unpickles the\nfigure and applies the same factor again \u2013 mimicking the backend's behaviour.\nThe DPI should stay constant.\n\"\"\"\n\nimport pickle\n\nimport matplotlib.pyplot as plt\n\n\ndef test_dpi_not_doubled_after_unpickle():\n    # Create a figure and apply a Hi\u2011DPI scaling factor.\n    fig = plt.figure()\n    fig.canvas._set_device_pixel_ratio(2)\n    scaled_dpi = fig.dpi\n\n    # Pickle and unpickle the figure.\n    data = pickle.dumps(fig)\n    fig_unpickled = pickle.loads(data)\n\n    # The backend would normally re\u2011apply the device pixel ratio after creating a\n    # new canvas.  Call the method explicitly to simulate this.\n    fig_unpickled.canvas._set_device_pixel_ratio(2)\n\n    # The DPI should be unchanged \u2013 the bug would have doubled it.\n    assert fig_unpickled.dpi == scaled_dpi\n"
+      ],
+      "calls": 46,
+      "dollars": 0.018946353000000003
+    }
+  ],
+  "team": {
+    "grade": "wrong fix",
+    "reason": "Passed 3 of 3 tests that show the bug. 3 of 3 agents found this fix.",
+    "diff": "--- lib/matplotlib/backend_bases.py\n+++ lib/matplotlib/backend_bases.py\n@@ -1653,7 +1653,15 @@\n         self.toolbar = None  # NavigationToolbar2 will set me\n         self._is_idle_drawing = False\n         # We don't want to scale up the figure DPI more than once.\n-        figure._original_dpi = figure.dpi\n+        # ``figure._original_dpi`` is used by ``FigureCanvasBase._set_device_pixel_ratio``\n+        # to compute the *new* DPI as ``ratio * figure._original_dpi``.  When a Figure\n+        # is unpickled ``FigureCanvasBase.__init__`` is called again, which would\n+        # normally overwrite ``_original_dpi`` with the already\u2011scaled DPI.  This\n+        # causes the DPI to be multiplied repeatedly (e.g. doubled on each\n+        # load on Hi\u2011DPI displays such as the M1 Mac).  Preserve the original DPI\n+        # by only setting the attribute if it does not already exist.\n+        if not hasattr(figure, \"_original_dpi\"):\n+            figure._original_dpi = figure.dpi\n         self._device_pixel_ratio = 1\n         super().__init__()  # Typically the GUI widget init (if any).\n ",
+    "calls": 143,
+    "dollars": 0.060279177
+  }
+}

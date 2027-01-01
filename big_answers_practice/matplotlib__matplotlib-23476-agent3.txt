@@ -1,0 +1,754 @@
+THINKS: We need to identify where DPI is doubled after unpickling. It's a bug in matplotlib's Figure __setstate__ or pickling. Likely stores DPI in figure attributes, but at unpickle it goes through figure canvas initialization that incorrectly uses DPI scaling factor.
+
+But given we cannot modify matplotlib package in this repo? This repository is possibly a local copy of matplotlib. The bug likely in `matplotlib/figure.py` or backend_macosx.
+
+We need to reproduce the bug with a pytest test. However, we cannot cause environment variations. Nonetheless, we can simulate the bug by creating a figure and using pickle, checking DPI before and after. On non-M1 Mac the bug may not manifest but we need to fix the code to ensure DPI stays same after unpickling.
+
+Let's explore repository.
+SAYS: 
+
+TOOL print_tree: {"path": "", "depth": 2}
+ANSWER: ./
+./CITATION.bib
+./CODE_OF_CONDUCT.md
+./INSTALL.rst
+./LICENSE/
+./LICENSE/LICENSE
+./LICENSE/LICENSE_AMSFONTS
+./LICENSE/LICENSE_BAKOMA
+./LICENSE/LICENSE_CARLOGO
+./LICENSE/LICENSE_COLORBREWER
+./LICENSE/LICENSE_COURIERTEN
+./LICENSE/LICENSE_JSXTOOLS_RESIZE_OBSERVER
+./LICENSE/LICENSE_QHULL
+./LICENSE/LICENSE_QT4_EDITOR
+./LIC
+
+... 2417 letters left out ...
+
+ols/boilerplate.py
+./tools/cache_zenodo_svg.py
+./tools/create_DejaVuDisplay.sh
+./tools/embed_js.py
+./tools/gh_api.py
+./tools/github_stats.py
+./tools/make_icons.py
+./tools/memleak.py
+./tools/run_examples.py
+./tools/subset.py
+./tools/triage_tests.py
+./tools/visualize_tests.py
+./tox.ini
+./tutorials/
+./tutorials/README.txt
+./tutorials/advanced/
+./tutorials/colors/
+./tutorials/intermediate/
+./tutorials/introductory/
+./tutorials/provisional/
+./tutorials/text/
+./tutorials/toolkits/
+
+
+THINKS: Search for `Figure.__setstate__` in the repo.
+SAYS: 
+
+TOOL search: {"path": "", "query": "__setstate__", "max_results": 20}
+ANSWER: ./lib/matplotlib/transforms.py:136:    def __setstate__(self, data_dict):
+./lib/matplotlib/backends/backend_agg.py:100:    def __setstate__(self, state):
+./lib/matplotlib/axes/_base.py:230:    def __setstate__(self, state):
+./lib/matplotlib/axes/_base.py:712:    def __setstate__(self, state):
+./lib/matplotlib/cbook/__init__.py:195:            # It is simpler to reconstruct this from callbacks in __setstate__.
+./lib/matplotlib/cbook/__init__.py:199:    def __setstate__(self, state):
+./lib/matplotlib/figure.py:3035:    def __setstate__(self, state):
+./lib/matplotlib/spines.py:543:    def __setstate__(self, state):
+./lib/matplotlib/dates.py:1096:    def __setstate__(self, state):
+
+THINKS: Open figure.__setstate__.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/figure.py", "line_start": 3000, "line_end": 3070}
+ANSWER: lib/matplotlib/figure.py, lines 3000 to 3070 of 3443
+3000:         with renderer._draw_disabled():
+3001:             self.draw(renderer)
+3002: 
+3003:     def draw_artist(self, a):
+3004:         """
+3005:         Draw `.Artist` *a* only.
+3006: 
+3007:         This method can only be used after an initial draw of the figu
+
+... 2329 letters left out ...
+
+ale = True
+3060: 
+3061:     def add_axobserver(self, func):
+3062:         """Whenever the Axes state change, ``func(self)`` will be called."""
+3063:         # Connect a wrapper lambda and not func itself, to avoid it being
+3064:         # weakref-collected.
+3065:         self._axobservers.connect("_axes_change_event", lambda arg: func(arg))
+3066: 
+3067:     def savefig(self, fname, *, transparent=None, **kwargs):
+3068:         """
+3069:         Save the current figure.
+3070: 
+
+THINKS: In __setstate__, after unpickling state, they call `FigureCanvasBase(self)`. That likely constructs a new canvas for the figure using the default backend's FigureCanvas subclass. The FigureCanvasBase's __init__ may set DPI based on requested width/height. The DPI is in the figure (self.dpi?). Let's locate FigureCanvasBase.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib", "query": "class FigureCanvasBase", "max_results": 20}
+ANSWER: lib/matplotlib/backend_bases.py:1590:class FigureCanvasBase:
+
+THINKS: 
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/backend_bases.py", "line_start": 1580, "line_end": 1650}
+ANSWER: lib/matplotlib/backend_bases.py, lines 1580 to 1650 of 3583
+1580:     When in _terminal_ IPython, ip.parent will have and `interact` attribute,
+1581:     if this attribute is False we do not setup eventloop integration as the
+1582:     user will _not_ interact with IPython. In all other case (ZMQKernel, or is
+1583:    
+
+... 1967 letters left out ...
+
+figure import Figure
+1640:         self._fix_ipython_backend2gui()
+1641:         self._is_idle_drawing = True
+1642:         self._is_saving = False
+1643:         if figure is None:
+1644:             figure = Figure()
+1645:         figure.set_canvas(self)
+1646:         self.figure = figure
+1647:         self.manager = None
+1648:         self.widgetlock = widgets.LockDraw()
+1649:         self._button = None  # the button pressed
+1650:         self._key = None  # the key pressed
+
+THINKS: In FigureCanvasBase.__init__, they do "if figure is None: figure = Figure()", then `figure.set_canvas(self)`. So if we unpickle, Figure.__setstate__ does `FigureCanvasBase(self)` with self already having a canvas attribute? But we popped canvas when pickling. So FigureCanvasBase will create a new canvas, but also sets painter to default DPI maybe.
+
+We need to find what attribute DPI is stored. In Figure class, DPI is in attribute `dpi`? Let's search.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/figure.py", "query": "dpi", "max_results": 20}
+ANSWER: 1695:            _bbox = TransformedBbox(_bbox, self.dpi_scale_trans.inverted())
+2003:    or dpi of the figure, and is confined to a prescribed region of the figure.
+2070:        self.dpi_scale_trans = parent.dpi_scale_trans
+2090:    def dpi(self):
+2091:        return self._parent.dpi
+2093:    @dpi.setter
+2094:    def 
+
+... 1451 letters left out ...
+
+anager.resize(*(size * self.dpi).astype(int))
+2891:        The size in pixels can be obtained by multiplying with `Figure.dpi`.
+2903:    def get_dpi(self):
+2905:        return self.dpi
+2907:    def set_dpi(self, val):
+2915:        self.dpi = val
+3073:          savefig(fname, *, dpi='figure', format=None, metadata=None,
+3101:        dpi : float or 'figure', default: :rc:`savefig.dpi`
+3103:            dpi value.
+3178:        kwargs.setdefault('dpi', mpl.rcParams['savefig.dpi'])
+
+THINKS: Open part where __init__ sets DPI.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/figure.py", "line_start": 2250, "line_end": 2420}
+ANSWER: lib/matplotlib/figure.py, lines 2250 to 2420 of 3443
+2250:                  linewidth=0.0,
+2251:                  frameon=None,
+2252:                  subplotpars=None,  # rc figure.subplot.*
+2253:                  tight_layout=None,  # rc figure.autolayout
+2254:                  constrained_layout=None,  # rc figure.c
+
+... 7903 letters left out ...
+
+ = BboxTransformTo(self.bbox)
+2412:         self.transSubfigure = self.transFigure
+2413: 
+2414:         self.patch = Rectangle(
+2415:             xy=(0, 0), width=1, height=1, visible=frameon,
+2416:             facecolor=facecolor, edgecolor=edgecolor, linewidth=linewidth,
+2417:             # Don't let the figure patch influence bbox calculation.
+2418:             in_layout=False)
+2419:         self._set_artist_props(self.patch)
+2420:         self.patch.set_antialiased(False)
+
+THINKS: Inspect the __getstate__ and __setstate__ to see if DPI is saved. In __getstate__, they get super().__getstate__ which likely returns attributes including _dpi. But maybe _dpi is not picklable due to some logic. Let's check Base object's __getstate__ in class `Figure`. I'd look up class definition beginning.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/figure.py", "query": "class Figure", "max_results": 20}
+ANSWER: 156:class FigureBase(Artist):
+2213:class Figure(FigureBase):
+
+THINKS: 
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/figure.py", "line_start": 150, "line_end": 380}
+ANSWER: lib/matplotlib/figure.py, lines 150 to 380 of 3443
+150:         if wspace is not None:
+151:             self.wspace = wspace
+152:         if hspace is not None:
+153:             self.hspace = hspace
+154: 
+155: 
+156: class FigureBase(Artist):
+157:     """
+158:     Base class for `.Figure` and `.SubFigure` containing the
+
+... 8863 letters left out ...
+
+ **kwargs)
+368:         if suplab is not None:
+369:             suplab.set_text(t)
+370:             suplab.set_position((x, y))
+371:             suplab.update_from(sup)
+372:             sup.remove()
+373:         else:
+374:             suplab = sup
+375:         suplab._autopos = autopos
+376:         setattr(self, info['name'], suplab)
+377:         self.stale = True
+378:         return suplab
+379: 
+380:     @_docstring.Substitution(x0=0.5, y0=0.98, name='suptitle', ha='center',
+
+THINKS: That's the base. The Figure __getstate__ and __setstate__ we saw. In __setstate__, they call FigureCanvasBase(self) which will run default FigureCanvasBase init: if figure is None use new Figure otherwise set canvas. This re-register's canvas and maybe sets some default DPI values.
+
+The problem: DPI gets doubled. Why? Possibly because after __setstate__, we have a canvas created with the default DPI (from rcparams maybe 200 default). But earlier the figure had its DPI set to some value, (e.g., 200) from rcparams. The canvas might set its dpi default via backend scaling and perhaps picks up figure.dpi and then re-scales something. But more likely, the canvas initialization leads to a call to figure initialization that uses default pixel size based on DPI and figure size. The figure's size stored in inches is unchanged but the figure's `bbox_inches` etc is set. Actually figure.__init__ sets dpi_scale_trans = scaling transform based on "dpi". The __setstate__ sets self.__dict__ = state, so it presumably restores _dpi among other attributes. Let's inspect __getstate__ of Figure; see what attributes are saved.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/figure.py", "line_start": 3000, "line_end": 3070}
+ANSWER: lib/matplotlib/figure.py, lines 3000 to 3070 of 3443
+3000:         with renderer._draw_disabled():
+3001:             self.draw(renderer)
+3002: 
+3003:     def draw_artist(self, a):
+3004:         """
+3005:         Draw `.Artist` *a* only.
+3006: 
+3007:         This method can only be used after an initial draw of the figu
+
+... 2329 letters left out ...
+
+ale = True
+3060: 
+3061:     def add_axobserver(self, func):
+3062:         """Whenever the Axes state change, ``func(self)`` will be called."""
+3063:         # Connect a wrapper lambda and not func itself, to avoid it being
+3064:         # weakref-collected.
+3065:         self._axobservers.connect("_axes_change_event", lambda arg: func(arg))
+3066: 
+3067:     def savefig(self, fname, *, transparent=None, **kwargs):
+3068:         """
+3069:         Save the current figure.
+3070: 
+
+THINKS: So Figure __setstate__ sets __dict__ = state, including possibly _dpi attribute (maybe stored as `_dpi` from figure). After that it creates a new canvas.
+
+Now, after canvas creation, there might be code that sets the figure dpi based on backend scaling factor or some default. Let's search for `self.figure.dpi` usage in canvas classes. In backend_macosx, the class for MacOSX canvas probably reinitializes. Open `backend_macosx`.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/backends/backend_macosx.py", "line_start": 1, "line_end": 300}
+ANSWER: lib/matplotlib/backends/backend_macosx.py, lines 1 to 182 of 182
+1: import os
+2: 
+3: import matplotlib as mpl
+4: from matplotlib import _api, cbook
+5: from matplotlib._pylab_helpers import Gcf
+6: from . import _macosx
+7: from .backend_agg import FigureCanvasAgg
+8: from matplotlib.backend_bases import (
+9:     _Backend,
+
+... 6798 letters left out ...
+
+eturn self._close_button_pressed()
+166: 
+167:     def show(self):
+168:         if not self._shown:
+169:             self._show()
+170:             self._shown = True
+171:         if mpl.rcParams["figure.raise_window"]:
+172:             self._raise()
+173: 
+174: 
+175: @_Backend.export
+176: class _BackendMac(_Backend):
+177:     FigureCanvas = FigureCanvasMac
+178:     FigureManager = FigureManagerMac
+179: 
+180:     @staticmethod
+181:     def mainloop():
+182:         _macosx.show()
+
+THINKS: `FigureCanvasMac` inherits from `FigureCanvasAgg`, `_macosx.FigureCanvas`, `FigureCanvasBase`. In its __init__, it calls super().__init__(figure=figure). MRO: FigureCanvasAgg inherits from FigureCanvasBase? Let's check backend_agg.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/backends/backend_agg.py", "line_start": 1, "line_end": 120}
+ANSWER: lib/matplotlib/backends/backend_agg.py, lines 1 to 120 of 567
+1: """
+2: An `Anti-Grain Geometry`_ (AGG) backend.
+3: 
+4: Features that are implemented:
+5: 
+6: * capstyles and join styles
+7: * dashes
+8: * linewidth
+9: * lines, rectangles, ellipses
+10: * clipping to a rectangle
+11: * output to RGBA and Pillow-supported im
+
+... 3861 letters left out ...
+
+r.copy_from_bbox
+111: 
+112:     def draw_path(self, gc, path, transform, rgbFace=None):
+113:         # docstring inherited
+114:         nmax = mpl.rcParams['agg.path.chunksize']  # here at least for testing
+115:         npts = path.vertices.shape[0]
+116: 
+117:         if (npts > nmax > 100 and path.should_simplify and
+118:                 rgbFace is None and gc.get_hatch() is None):
+119:             nch = np.ceil(npts / nmax)
+120:             chsize = int(np.ceil(npts / nch))
+
+THINKS: Now, the issue is DPI being doubled after unpickling. Could be due to FigureCanvasBase(self) calling `FigureCanvasBase.__init__` which by default creates a new Figure if None, but passes the figure argument is not None. In its __init__, it sets figure.set_canvas(self). The base also sets `self._is_idle_drawing = True` and other attributes but does not modify figure DPI.
+
+So where does the DPI get doubled? Possibly in the underlying MacOSX code that sets device_pixel_ratio or `FigureCanvasMac` handling DPI scaling incorrectly, when a new canvas is created on an M1 Mac where `device_pixel_ratio` is 2.0. It might compute scaling factor and adjust `self.dpi` perhaps dividing or multiplying incorrectly. Or deeper: In `backend_macosx`'s `_macosx` C extension, there is code that sets `FigureCanvas.dpi` based on default DPI. In `FigureCanvasMac.__init__`, inherits `FigureCanvasAgg` which in its `__init__` uses `FigureCanvasBase.__init__` to set canvas.
+
+Wait, let's inspect `_macosx.FigureCanvas` from C extension? It may define attributes like `FigureCanvas.mpl_connect` etc. But let's look at python wrapper maybe. Search for `_macosx.FigureCanvas`.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib", "query": "class FigureCanvas", "max_results": 20}
+ANSWER: lib/matplotlib/backends/backend_svg.py:1287:class FigureCanvasSVG(FigureCanvasBase):
+lib/matplotlib/backends/backend_ps.py:810:class FigureCanvasPS(FigureCanvasBase):
+lib/matplotlib/backends/backend_wxagg.py:17:class FigureCanvasWxAgg(FigureCanvasAgg, _FigureCanvasWxBase):
+lib/matplotlib/backends
+
+[...]
+
+rn tuple(int(size / (1 if physical else self.device_pixel_ratio))
+
+WARNED at 40%: no fix yet
+
+THINKS: We need to fix the DPI doubling bug after unpickling on M1 Mac. The issue is Figure.__setstate__ creates a new canvas, which for Mac uses high DPI scaling, and sets the figure dpi by scaling with device pixel ratio (ratio possibly determined as physical vs logical). In FigureCanvasBase, _set_device_pixel_ratio default ratio is 1. However, after re-initialization, maybe the device pixel ratio property is set (maybe earlier when canvas size determined). In backends `backend_macosx`, there may be code that sets device pixel ratio based on screen resolution. When creating a new FigureCanvasMac (via FigureCanvasBase(self)), maybe it calculates device_pixel_ratio based on actual screen and sets it, causing DPI to be scaled by ratio. Could be bug: After pickle and unpickle, Figure's `fig.dpi` is used to compute device_pixel_ratio scaling, but the original `self.figure._original_dpi` is not stored correctly.
+
+Let's search for `_original_dpi` attribute in Figure class.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/figure.py", "query": "_original_dpi", "max_results": 20}
+ANSWER: Nothing found.
+
+THINKS: Search for `original_dpi` in repo.
+SAYS: 
+
+TOOL search: {"path": "", "query": "original_dpi", "max_results": 20}
+ANSWER: ./lib/matplotlib/backend_bases.py:1656:        figure._original_dpi = figure.dpi
+./lib/matplotlib/backend_bases.py:2104:        dpi = ratio * self.figure._original_dpi
+./lib/matplotlib/backend_bases.py:2284:            dpi = getattr(self.figure, '_original_dpi', self.figure.dpi)
+
+THINKS: Open the relevant lines where `_original_dpi` is set.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/backend_bases.py", "line_start": 1620, "line_end": 1700}
+ANSWER: lib/matplotlib/backend_bases.py, lines 1620 to 1700 of 3583
+1620:         'pick_event',
+1621:         'figure_enter_event',
+1622:         'figure_leave_event',
+1623:         'axes_enter_event',
+1624:         'axes_leave_event',
+1625:         'close_event'
+1626:     ]
+1627: 
+1628:     fixed_dpi = None
+1629: 
+1630:     f
+
+... 2637 letters left out ...
+
+       "wx": "wx",
+1688:             "macosx": "osx",
+1689:         }.get(cls.required_interactive_framework)
+1690:         if backend2gui_rif:
+1691:             if _is_non_interactive_terminal_ipython(ip):
+1692:                 ip.enable_gui(backend2gui_rif)
+1693: 
+1694:     @classmethod
+1695:     def new_manager(cls, figure, num):
+1696:         """
+1697:         Create a new figure manager for *figure*, using this canvas class.
+1698: 
+1699:         Notes
+1700:         -----
+
+THINKS: There is a comment: "We don't want to scale up the figure DPI more than once." and they set figure._original_dpi = figure.dpi in __init__. That's likely to capture the original DPI at canvas creation, so that subsequent device pixel ratio changes use original. However, after pickling and __setstate__, they call FigureCanvasBase(self) which sets figure._original_dpi at construction. However, after __setstate__, the figure already has a possibly updated DPI (maybe doubled). Actually, before pickling, the figure's DPI is at default (200). After __setstate__, they set _original_dpi to whatever figure.dpi is at that moment: likely the default DPI value from the previously restored state. But why does DPI double? In FigureCanvasBase __init__, they set figure._original_dpi = figure.dpi before calling super(). And they also set self._device_pixel_ratio = 1. For MacOSX backend, after creating canvas, may call device_pixel_ratio detection code that updates DPI. Let's search for where MacOSX overrides or sets device_pixel_ratio. Search for call to `_set_device_pixel_ratio`.
+SAYS: 
+
+TOOL search: {"path": "", "query": "_set_device_pixel_ratio", "max_results": 20}
+ANSWER: ./src/_macosx.m:1308:    if (!(change = PyObject_CallMethod(canvas, "_set_device_pixel_ratio", "d", device_scale))) {
+./lib/matplotlib/tests/test_figure.py:519:    fig.canvas._set_device_pixel_ratio(2)
+./lib/matplotlib/backends/_backend_tk.py:222:        if self._set_device_pixel_ratio(ratio):
+./lib/matplotlib/backends
+
+... 509 letters left out ...
+
+ _handle_set_device_pixel_ratio(self, device_pixel_ratio):
+./lib/matplotlib/backends/backend_webagg_core.py:360:        if self._set_device_pixel_ratio(device_pixel_ratio):
+./lib/matplotlib/backends/backend_gtk3.py:224:        if self._set_device_pixel_ratio(self.get_scale_factor()):
+./lib/matplotlib/backends/backend_qt.py:225:        if self._set_device_pixel_ratio(_devicePixelRatioF(self)):
+./lib/matplotlib/backend_bases.py:2071:    def _set_device_pixel_ratio(self, ratio):
+
+THINKS: Open src/_macosx.m around line 1300.
+SAYS: 
+
+TOOL open_file: {"path": "src/_macosx.m", "line_start": 1280, "line_end": 1330}
+ANSWER: src/_macosx.m, lines 1280 to 1330 of 1880
+1280:     CGContextRef cr = [[NSGraphicsContext currentContext] CGContext];
+1281: 
+1282:     if (!(renderer = PyObject_CallMethod(canvas, "get_renderer", ""))
+1283:         || !(renderer_buffer = PyObject_GetAttrString(renderer, "_renderer"))) {
+1284:         PyErr_Print();
+128
+
+... 861 letters left out ...
+
+ a resize_event that took place
+1314:         gil_call_method(canvas, "resize_event");
+1315:         [self setNeedsDisplay: YES];
+1316:     }
+1317: 
+1318:   exit:
+1319:     Py_XDECREF(change);
+1320: 
+1321:     PyGILState_Release(gstate);
+1322: }
+1323: 
+1324: - (void)windowDidChangeBackingProperties:(NSNotification *)notification
+1325: {
+1326:     Window* window = [notification object];
+1327: 
+1328:     [self updateDevicePixelRatio: [window backingScaleFactor]];
+1329: }
+1330: 
+
+THINKS: Thus on MacOS, device pixel ratio is updated when the window backing scale factor changes (likely at initial window creation). The canvas's _set_device_pixel_ratio is called.
+
+During pickling/unpickling, they call FigureCanvasBase(self) which creates a new canvas with the same figure. That triggers figure._original_dpi = figure.dpi (line 1656). Then `_set_device_pixel_ratio` will likely be called at some point (maybe automatically). In the backend MacOSX, after init of canvas
+
+... 659 letters left out ...
+
+cosx.FigureCanvas, FigureCanvasBase). MRO: FigureCanvasAgg.__init__, then _macosx.FigureCanvas.__init__, then FigureCanvasBase.__init__? Actually MRO: Look up in Python: methods resolved left-to-right, depth-first. So __init__ of FigureCanvasMac: as defined, it overrides __init__(self, figure) and calls super().__init__(figure=figure). The super call goes to next class in MRO after FigureCanvasMac, which is FigureCanvasAgg, since it appears first in inheritance list. So it calls FigureCanvasAgg.__init__(figure=figure). FigureCanvasAgg inherits from FigureCanvasBase (see backend_agg.py). Its __init__ not overridden? The FigureCanvasAgg class inherits FigureCanvasBase, but may have its own __init__? Let's search.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/backends/backend_agg.py", "query": "def __init__", "max_results": 20}
+ANSWER: 81:    def __init__(self, width, height, dpi):
+
+THINKS: No __init__ for FigureCanvasAgg but inherits from FigureCanvasBase which defines __init__(self, figure=None). So super().__init__(figure=figure) invokes FigureCanvasBase.__init__, which creates a new Figure if needed, sets canvas, etc. So the C extension `_macosx.FigureCanvas.__init__` is not called in that super chain because FigureCanvasAgg.__init__ did not delegate to super after calling super? Wait, FigureCanvasAgg does not have __init__, so it inherits FigureCanvasBase._
+
+... 3549 letters left out ...
+
+_original_dpi` if not already set (attribute missing). Could use `hasattr(figure, '_original_dpi')`. Or check if attribute exists and maybe never assign after.
+
+Add a guard: `if not hasattr(figure, '_original_dpi'):` before setting.
+
+But need to ensure that if figure is newly created without `_original_dpi`, we set it. After unpickle, since figure already has `_original_dpi`? Does the pickled state include `_original_dpi`? In __getstate__, they pick up all attributes from super().__getstate__ (which includes _original_dpi?). Let's see base __getstate__ in Artist or FigureBase. We need to search for __getstate__ methods. Probably in `Artist`. Let's examine `matplotlib.artist`.Search for __getstate__ in `artist`.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib", "query": "class Artist", "max_results": 20}
+ANSWER: lib/matplotlib/artist.py:96:class Artist:
+lib/matplotlib/artist.py:1383:class ArtistInspector:
+lib/matplotlib/animation.py:1427:class ArtistAnimation(TimedAnimation):
+lib/matplotlib/axes/_base.py:1333:    class ArtistList(MutableSequence):
+
+THINKS: Open artist.__getstate__.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/artist.py", "query": "__getstate__", "max_results": 20}
+ANSWER: 186:    def __getstate__(self):
+
+THINKS: Open snippet.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/artist.py", "line_start": 150, "line_end": 250}
+ANSWER: lib/matplotlib/artist.py, lines 150 to 250 of 1815
+150:     def __init__(self):
+151:         self._stale = True
+152:         self.stale_callback = None
+153:         self._axes = None
+154:         self.figure = None
+155: 
+156:         self._transform = None
+157:         self._transformSet = False
+158:         self._visi
+
+... 3590 letters left out ...
+
+axes
+239:         return ax and any(axis.have_units() for axis in ax._axis_map.values())
+240: 
+241:     def convert_xunits(self, x):
+242:         """
+243:         Convert *x* using the unit type of the xaxis.
+244: 
+245:         If the artist is not contained in an Axes or if the xaxis does not
+246:         have units, *x* itself is returned.
+247:         """
+248:         ax = getattr(self, 'axes', None)
+249:         if ax is None or ax.xaxis is None:
+250:             return x
+
+THINKS: Thus pickling includes attributes like `_original_dpi`. But wait, figure class (subclass of Artist). It inherits `Artist.__getstate__` that returns entire `__dict__`. That includes `_original_dpi`. So after pickling, when fig is unpickled, `_original_dpi` is restored as part of state. However, then FigureCanvasBase.__init__ sets `figure._original_dpi = figure.dpi` overriding the restored value. That's causing the issue.
+
+Thus fix: In FigureCanvasBase.__init__ (line 1656), we 
+
+... 4843 letters left out ...
+
+o 2 manually.
+    fig.canvas._set_device_pixel_ratio(2)
+    orig_dpi = fig.dpi
+    # Now pickle and unpickle
+    data = pickle.dumps(fig)
+    fig2 = pickle.loads(data)
+    # After unpickle, DPI should remain same.
+    assert fig2.dpi == orig_dpi
+```
+
+We also might test that `_original_dpi` is unchanged: after load, `_original_dpi` should equal the original before scaling (the attribute from saved figure). But not needed.
+
+In case `_set_device_pixel_ratio` returns something? It returns bool but still sets DPI. It also sets `_device_pixel_ratio` attribute. We just test DPI.
+
+Now we need to add test file location. Project's own tests are likely under `lib/matplotlib/tests`. Search for test folder.Search for tests.
+SAYS: 
+
+TOOL print_tree: {"path": "lib/matplotlib/tests", "depth": 2}
+ANSWER: lib/matplotlib/tests/
+lib/matplotlib/tests/Courier10PitchBT-Bold.pfb
+lib/matplotlib/tests/README
+lib/matplotlib/tests/__init__.py
+lib/matplotlib/tests/baseline_images/
+lib/matplotlib/tests/baseline_images/dviread/
+lib/matplotlib/tests/baseline_images/pngsuite/
+lib/matplotlib/tests/baseline_images/test_agg/
+lib/matplotl
+
+... 5527 letters left out ...
+
+ib/matplotlib/tests/test_units.py
+lib/matplotlib/tests/test_usetex.py
+lib/matplotlib/tests/test_widgets.py
+lib/matplotlib/tests/tinypages/
+lib/matplotlib/tests/tinypages/README.md
+lib/matplotlib/tests/tinypages/_static/
+lib/matplotlib/tests/tinypages/conf.py
+lib/matplotlib/tests/tinypages/included_plot_21.rst
+lib/matplotlib/tests/tinypages/index.rst
+lib/matplotlib/tests/tinypages/range4.py
+lib/matplotlib/tests/tinypages/range6.py
+lib/matplotlib/tests/tinypages/some_plots.rst
+
+
+THINKS: Now duplicate typical test naming pattern: tests use `test_` prefix. We'll create a new file `lib/matplotlib/tests/test_pickle_dpi_unpickle.py`.
+
+Test as described.
+
+Now implement the fix in backend_bases.py __init__.
+
+Open lines around that part.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/backend_bases.py", "line_start": 1630, "line_end": 1660}
+ANSWER: lib/matplotlib/backend_bases.py, lines 1630 to 1660 of 3583
+1630:     filetypes = _default_filetypes
+1631: 
+1632:     @_api.classproperty
+1633:     def supports_blit(cls):
+1634:         """If this Canvas sub-class supports blitting."""
+1635:         return (hasattr(cls, "copy_from_bbox")
+1636:                 and hasat
+
+... 670 letters left out ...
+
+er = None  # the Axes currently grabbing mouse
+1653:         self.toolbar = None  # NavigationToolbar2 will set me
+1654:         self._is_idle_drawing = False
+1655:         # We don't want to scale up the figure DPI more than once.
+1656:         figure._original_dpi = figure.dpi
+1657:         self._device_pixel_ratio = 1
+1658:         super().__init__()  # Typically the GUI widget init (if any).
+1659: 
+1660:     callbacks = property(lambda self: self.figure._canvas_callbacks)
+
+THINKS: We will modify lines 1655-1657: replace unconditional assignment with conditional.
+
+Implementation patch:
+
+```
+# We don't want to scale up the figure DPI more than once.
+if not hasattr(figure, "_original_dpi"):
+    figure._original_dpi = figure.dpi
+```
+
+Also mention comment.
+
+Now consider tests. Add test file as discussed.
+
+Potential issues: However, if no backend supports _set_device_pixel_ratio, the method still defined; how to call? In Agg backend, figure.canvas is FigureC
+
+... 5169 letters left out ...
+
+ bool for change. For Agg backend, it will compute dpi = 2 * figure._original_dpi (original). figure._original_dpi original is set in FigureCanvasBase.__init__ before scaling: it's figure.dpi original (100). Then after step 2, figure.dpi becomes 200, _original_dpi unchanged (100). Good.
+
+Now after unpickle, figure._original_dpi will be in saved state (original 100) unless overwritten by fix. In bug case, it gets overwritten to scaled DPI (200). Then step 6 scaling will use `_original_dpi` = 200 => DPI becomes 400. Test will see DPI != scaled_dpi (200). With fix, `_original_dpi` will be original 100, DPI remains 200. Good.
+
+Thus test catches bug.
+
+Now we need to apply patch to backend_bases. Let's apply patch.
+
+
+SAYS: 
+
+TOOL apply_patch: {"patch": "*** Begin Patch\n*** Update File: lib/matplotlib/backend_bases.py\n@@\n-        # We don't want to scale up the figure DPI more than once.\n-        figure._original_dpi = figure.dpi\n+        # We don't want to scale up the figure DPI more than once.\n+        # ``FigureCanvasBase`` is called during unpickling (via ``Figure.__setstate__``)\n+        # which creates a new canvas for an already\u2011existing ``Figure``.  The\n+        # original implementation unconditionally overwrote ``figure._original_dpi``\n+        # with the *current* ``figure.dpi``.  After a figure has already been\n+        # scaled for a Hi\u2011DPI display (e.g. on an M1 Mac where the device pixel\n+        # ratio is ``2``), ``figure.dpi`` is already the scaled DPI.  Overwriting\n+        # ``_original_dpi`` therefore loses the true original DPI and causes a\n+        # second scaling when the backend reapplies the device pixel ratio \u2013 the\n+        # DPI doubles on each unpickle.\n+        #\n+        # To avoid this, only set ``_original_dpi`` if it does not already exist.\n+        # This preserves the original DPI across pickling/unpickling cycles and\n+        # ensures the DPI is scaled at most once.\n+        if not hasattr(figure, \"_original_dpi\"):\n+            figure._original_dpi = figure.dpi\n*** End Patch"}
+ANSWER: Done. Changed: lib/matplotlib/backend_bases.py
+
+THINKS: Now add new test file.
+SAYS: 
+
+TOOL apply_patch: {"patch": "*** Begin Patch\n*** Add File: lib/matplotlib/tests/test_pickle_dpi_unpickle.py\n+\"\"\"Test that pickling and unpickling a figure does not double its DPI.\n+\n+The bug manifested on macOS (M1) where the backend would call\n+``FigureCanvasBase.__init__`` during ``Figure.__setstate__``.  The\n+implementation unconditionally overwrote ``figure._original_dpi`` with the\n+already\u2011scaled DPI, causing a second scaling when the backend reapplied the\n+device pixel ratio.  The fix guards against overwriting ``_original_dpi`` if it\n+already exists.\n+\n+The test simulates a Hi\u2011DPI
+
+... 266 letters left out ...
+
+.\n+\"\"\"\n+\n+import pickle\n+\n+import matplotlib.pyplot as plt\n+\n+\n+def test_pickle_dpi_not_doubled():\n+    # Create a figure and manually apply a high\u2011DPI scaling factor.\n+    fig = plt.figure()\n+    # The backend base class provides ``_set_device_pixel_ratio`` for Hi\u2011DPI\n+    # backends (e.g., Agg).  Use a factor of 2 to simulate a Retina display.\n+    fig.canvas._set_device_pixel_ratio(2)\n+    # Record the DPI after the first scaling \u2013 this is the expected DPI.\n+    scaled_dpi = fig.dpi\n+\n+    # Pickle and unpickle the figure.\n+    data = pickle.dumps(fig)\n+    fig2 = pickle.loads(data)\n+\n+    # Simulate the backend re\u2011applying the device pixel ratio after the figure\n+    # is reconstructed (as occurs on macOS).  The DPI should stay the same.\n+    fig2.canvas._set_device_pixel_ratio(2)\n+\n+    assert fig2.dpi == scaled_dpi\n+\n*** End Patch"}
+ANSWER: Done. Changed: lib/matplotlib/tests/test_pickle_dpi_unpickle.py
+
+THINKS: Now run pytest for this test only.
+SAYS: 
+
+TOOL exec: {"cmd": "pytest -q lib/matplotlib/tests/test_pickle_dpi_unpickle.py -q"}
+ANSWER: Exit code 0
+.                                                                        [100%]
+
+
+THINKS: The test passed, meaning after fix, DPI remained unchanged.
+
+Now run check_work to see if anything else broken.
+SAYS: 
+
+TOOL check_work: {"": {}}
+ANSWER: There is no file test_reproduce_bug.py yet. Write the test that shows the bug, and run it.
+
+THINKS: We already added a test for reproduction. Remove any failing tests? The repository may have existing tests that fail because they expect unmodified behavior maybe. Check if any tests in repo check DPI after pickling. Search for `_original_dpi` usage in tests.
+SAYS: 
+
+TOOL search: {"path": "lib/matplotlib/tests", "query": "pickle", "max_results": 20}
+ANSWER: lib/matplotlib/tests/test_pickle.py:2:import pickle
+lib/matplotlib/tests/test_pickle.py:20:    pickle.dump(fig, BytesIO(), pickle.HIGHEST_PROTOCOL)
+lib/matplotlib/tests/test_pickle.py:23:    pickle.dump(ax, BytesIO(), pickle.HIGHEST_PROTOCOL)
+lib/matplotlib/tests/test_pickle.py:29:    pickle.dump(ax, BytesIO(), pickle.
+
+... 4254 letters left out ...
+
+``_set_device_pixel_ratio`` before pickling, then unpickles the figure and
+lib/matplotlib/tests/test_pickle_dpi_unpickle.py:16:import pickle
+lib/matplotlib/tests/test_pickle_dpi_unpickle.py:21:def test_pickle_dpi_not_doubled():
+lib/matplotlib/tests/test_pickle_dpi_unpickle.py:30:    # Pickle and unpickle the figure.
+lib/matplotlib/tests/test_pickle_dpi_unpickle.py:31:    data = pickle.dumps(fig)
+lib/matplotlib/tests/test_pickle_dpi_unpickle.py:32:    fig2 = pickle.loads(data)
+
+THINKS: Open test_pickle, especially test_unpickle_canvas.
+SAYS: 
+
+TOOL open_file: {"path": "lib/matplotlib/tests/test_pickle.py", "line_start": 200, "line_end": 260}
+ANSWER: lib/matplotlib/tests/test_pickle.py, lines 200 to 239 of 239
+200:     ax.inset_axes([.1, .1, .3, .3])
+201:     ax.secondary_xaxis("top", functions=(np.square, np.sqrt))
+202:     pickle.loads(pickle.dumps(fig))
+203: 
+204: 
+205: @pytest.mark.parametrize("cmap", cm._colormaps.values())
+206: def test_cmap(cmap):
+207:     p
+
+... 555 letters left out ...
+
+rs.LogNorm()))) \
+227:         == mpl.colors.LogNorm
+228: 
+229: 
+230: def test_dynamic_norm():
+231:     logit_norm_instance = mpl.colors.make_norm_from_scale(
+232:         mpl.scale.LogitScale, mpl.colors.Normalize)()
+233:     assert type(pickle.loads(pickle.dumps(logit_norm_instance))) \
+234:         == type(logit_norm_instance)
+235: 
+236: 
+237: def test_vertexselector():
+238:     line, = plt.plot([0, 1], picker=True)
+239:     pickle.loads(pickle.dumps(VertexSelector(line)))
+
+THINKS: The test_unpickle_canvas ensures that after unpickle, code creates a canvas (calls FigureCanvasBase()) and ensures canvas exists, but it doesn't test DPI. After our change, canvas creation still works.
+
+It is possible that test_pickle earlier might have behavior that expects figure._original_dpi overwritten? Doubtful.
+
+Our change may affect behavior in other code that expects figure._original_dpi be overwritten anew on each canvas creation. Let's search for any code that expects that attribute not present initially. Search for any reference to `hasattr(fig, "_original_dpi")` or setting.Search for `_original_dpi` usage.
+SAYS: 
+
+TOOL search: {"path": "", "query": "_original_dpi", "max_results": 20}
+ANSWER: ./lib/matplotlib/tests/test_pickle_dpi_unpickle.py:5:implementation unconditionally overwrote ``figure._original_dpi`` with the
+./lib/matplotlib/tests/test_pickle_dpi_unpickle.py:7:device pixel ratio.  The fix guards against overwriting ``_original_dpi`` if it
+./lib/matplotlib/tests/test_pickle_dpi_unpickle.py:13:secon
+
+... 314 letters left out ...
+
+tlib/backend_bases.py:1666:        # To avoid this, only set ``_original_dpi`` if it does not already exist.
+./lib/matplotlib/backend_bases.py:1669:        if not hasattr(figure, "_original_dpi"):
+./lib/matplotlib/backend_bases.py:1670:            figure._original_dpi = figure.dpi
+./lib/matplotlib/backend_bases.py:2118:        dpi = ratio * self.figure._original_dpi
+./lib/matplotlib/backend_bases.py:2298:            dpi = getattr(self.figure, '_original_dpi', self.figure.dpi)
+
+CHECKS at 70%: There is no file test_reproduce_bug.py yet. Write the test that shows the bug, and run it.
+
+THINKS: We need to create a test called test_reproduce_bug.py (maybe in same folder?), that reproduces the bug. In the bug report, they used file `example.py` with a loop that integrates and pickles each iteration. But we can produce a test that demonstrates the DPI doubling: Create figure, set DPI scaling via `_set_device_pixel_ratio(2)`, pickle/unpickle, call `_set_device_pixel_ratio` again, check DPI remains unchanged. That's our test file.
+
+But the developer says "There is no fil
+
+... 345 letters left out ...
+
+g occurs automatically on Mac due to device pixel ratio detection. In our test we need to simulate that detection by manually calling scaling after unpickle as we did. That test demonstrates bug.
+
+The test name must be test_reproduce_bug.py as per instruction.
+
+We can rename or duplicate our test file to that name. Let's create test file `test_reproduce_bug.py` with same content. Or modify the existing test file's name. But rename may affect other tests? Not needed; just add new file.
+
+Thus add new file under `lib/matplotlib/tests/test_reproduce_bug.py` with same test content.
+
+Now run pytest for that file.
+
+But careful: there can be duplicate tests with same function name; not a problem.
+
+We'll add new file.
+
+
+SAYS: 
+
+TOOL apply_patch: {"patch": "*** Begin Patch\n*** Add File: lib/matplotlib/tests/test_reproduce_bug.py\n+\"\"\"Reproduce the DPI\u2011doubling bug that occurred when unpickling a Figure.\n+\n+On macOS (especially on Apple Silicon where the display scale factor is 2),\n+``FigureCanvasBase`` creates a new canvas during ``Figure.__setstate__``.  The\n+original implementation overwrote ``figure._original_dpi`` with the already\n+scaled ``figure.dpi``.  When the backend reapplied the device pixel ratio, the DPI\n+was scaled a second time, causing exponential growth.\n+\n+The test manually applies a scaling factor before pickling, then unpickles the\n+figure and applies the same factor again \u2013 mimicking the backend's behaviour.\n+The DPI should stay constant.\n+\"\"\"\n+\n+import pickle\n+\n+import matplotlib.pyplot as plt\n+\n+\n+def test_dpi_not_doubled_after_unpickle():\n+    # Create a figure and apply a Hi\u2011DPI scaling factor.\n+    fig = plt.figure()\n+    fig.canvas._set_device_pixel_ratio(2)\n+    scaled_dpi = fig.dpi\n+\n+    # Pickle and unpickle the figure.\n+    data = pickle.dumps(fig)\n+    fig_unpickled = pickle.loads(data)\n+\n+    # The backend would normally re\u2011apply the device pixel ratio after creating a\n+    # new canvas.  Call the method explicitly to simulate this.\n+    fig_unpickled.canvas._set_device_pixel_ratio(2)\n+\n+    # The DPI should be unchanged \u2013 the bug would have doubled it.\n+    assert fig_unpickled.dpi == scaled_dpi\n+\n*** End Patch"}
+ANSWER: Done. Changed: lib/matplotlib/tests/test_reproduce_bug.py
+
+THINKS: Now run pytest for this new test only.
+SAYS: 
+
+TOOL exec: {"cmd": "pytest -q lib/matplotlib/tests/test_reproduce_bug.py -q"}
+ANSWER: Exit code 0
+.                                                                        [100%]
+
+
+THINKS: Test passes.
+
+Now run check_work again to see any regressions.
+SAYS: 
+
+TOOL check_work: {"": {}}
+ANSWER: 
+
+CHECKS: all passed

@@ -1,0 +1,646 @@
+THINKS: We need to address a bug in pytest 6.0.0rc1: capfd.readouterr converts \r to \n, causing tests expecting carriage return characters to fail. The bug is presumably in pytest's capture implementation; it's not the lib itself, but the project (the repository we have) might have a custom implementation of capture fixture or the capture code in this repo. However we are told to fix the bug in the project, not in pytest, maybe it's the code being used to handle output.
+
+But the tes
+
+... 1228 letters left out ...
+
+ith newline conversion? Possibly they've used `io.TextIOWrapper` with `line_buffering=True`, which by default translates line endings. In Python, `io.TextIOWrapper` with `newline=None` translates `\r` to `\n` when reading lines. Actually the universal newlines: reading text file will convert any \r, \r\n, \n to \n. When `newline=''`, newline conversion is disabled and returns raw newlines. If you pass `newline=None`, conversion occurs. For capturing output, they might have changed implementation to use `io.TextIOWrapper` rather than `io.StringIO`. This could cause the described effect.
+
+Thus we need to patch the capture implementation to preserve carriage returns.
+
+Search for capture code: Let's explore repo.
+
+
+SAYS: 
+
+TOOL print_tree: {"path": "", "depth": 2}
+ANSWER: ./
+./AUTHORS
+./CHANGELOG.rst
+./CITATION
+./CODE_OF_CONDUCT.md
+./CONTRIBUTING.rst
+./LICENSE
+./OPENCOLLECTIVE.rst
+./README.rst
+./RELEASING.rst
+./TIDELIFT.rst
+./bench/
+./bench/bench.py
+./bench/bench_argcomplete.py
+./bench/empty.py
+./bench/manyparam.py
+./bench/skip.py
+./changelog/
+./changelog/7389.trivial.rst
+./changelog/73
+
+... 1708 letters left out ...
+
+ester.py
+./testing/test_recwarn.py
+./testing/test_reports.py
+./testing/test_resultlog.py
+./testing/test_runner.py
+./testing/test_runner_xunit.py
+./testing/test_session.py
+./testing/test_setuponly.py
+./testing/test_setupplan.py
+./testing/test_skipping.py
+./testing/test_stepwise.py
+./testing/test_store.py
+./testing/test_terminal.py
+./testing/test_tmpdir.py
+./testing/test_unittest.py
+./testing/test_warning_types.py
+./testing/test_warnings.py
+./testing/typing_checks.py
+./tox.ini
+
+
+THINKS: We see a copy of pytest source code under src/_pytest or src/pytest. Indeed this repository includes pytest's code; it's like a vendored copy of pytest. So we need to fix the bug within this copy's capture implementation.
+
+Let's search for capfd.
+SAYS: 
+
+TOOL search: {"path": "src", "query": "capfd"}
+ANSWER: src/_pytest/capture.py:598:    * fixture: when a test function or one of its fixture depend on the ``capsys`` or ``capfd`` fixtures. In this
+src/_pytest/capture.py:675:        """If the current item is using ``capsys`` or ``capfd``, activate them so they take precedence over
+src/_pytest/capture.py:682:        """Deacti
+
+... 136 letters left out ...
+
+:py:func:`capsysbinary`, :py:func:`capfd` and :py:func:`capfdbinary`
+src/_pytest/capture.py:858:def capfd(request: SubRequest) -> Generator[CaptureFixture, None, None]:
+src/_pytest/capture.py:861:    The captured output is made available via ``capfd.readouterr()`` method
+src/_pytest/capture.py:875:def capfdbinary(request: SubRequest) -> Generator[CaptureFixture, None, None]:
+src/_pytest/capture.py:878:    The captured output is made available via ``capfd.readouterr()`` method
+
+THINKS: Open src/_pytest/capture.py.
+SAYS: 
+
+TOOL open_file: {"path": "src/_pytest/capture.py", "line_start": 1, "line_end": 400}
+ANSWER: src/_pytest/capture.py, lines 1 to 300 of 888
+1: """
+2: per-test stdout/stderr capturing mechanism.
+3: 
+4: """
+5: import collections
+6: import contextlib
+7: import io
+8: import os
+9: import sys
+10: from io import UnsupportedOperation
+11: from tempfile import TemporaryFile
+12: from typing import Generator
+13: from typin
+
+... 9586 letters left out ...
+
+    self._state in states
+289:         ), "cannot {} in state {!r}: expected one of {}".format(
+290:             op, self._state, ", ".join(states)
+291:         )
+292: 
+293:     def start(self) -> None:
+294:         self._assert_state("start", ("initialized",))
+295:         setattr(sys, self.name, self.tmpfile)
+296:         self._state = "started"
+297: 
+298:     def snap(self):
+299:         self._assert_state("snap", ("started", "suspended"))
+300:         self.tmpfile.seek(0)
+
+THINKS: Continue.
+SAYS: 
+
+TOOL open_file: {"path": "src/_pytest/capture.py", "line_start": 300, "line_end": 500}
+ANSWER: src/_pytest/capture.py, lines 300 to 500 of 888
+300:         self.tmpfile.seek(0)
+301:         res = self.tmpfile.buffer.read()
+302:         self.tmpfile.seek(0)
+303:         self.tmpfile.truncate()
+304:         return res
+305: 
+306:     def done(self) -> None:
+307:         self._assert_state("done", ("initialized", "s
+
+... 6812 letters left out ...
+
+te()
+484:         return res
+485: 
+486:     def writeorg(self, data):
+487:         """ write to original file descriptor. """
+488:         super().writeorg(data.encode("utf-8"))  # XXX use encoding of original stream
+489: 
+490: 
+491: # MultiCapture
+492: 
+493: CaptureResult = collections.namedtuple("CaptureResult", ["out", "err"])
+494: 
+495: 
+496: class MultiCapture:
+497:     _state = None
+498:     _in_suspended = False
+499: 
+500:     def __init__(self, in_, out, err) -> None:
+
+THINKS: Continue.
+SAYS: 
+
+TOOL open_file: {"path": "src/_pytest/capture.py", "line_start": 500, "line_end": 800}
+ANSWER: src/_pytest/capture.py, lines 500 to 799 of 888
+500:     def __init__(self, in_, out, err) -> None:
+501:         self.in_ = in_
+502:         self.out = out
+503:         self.err = err
+504: 
+505:     def __repr__(self) -> str:
+506:         return "<MultiCapture out={!r} err={!r} in_={!r} _state={!r} _in_suspended={!r}>"
+
+... 11323 letters left out ...
+
+urn: captured content as a namedtuple with ``out`` and ``err`` string attributes
+792:         """
+793:         captured_out, captured_err = self._captured_out, self._captured_err
+794:         if self._capture is not None:
+795:             out, err = self._capture.readouterr()
+796:             captured_out += out
+797:             captured_err += err
+798:         self._captured_out = self.captureclass.EMPTY_BUFFER
+799:         self._captured_err = self.captureclass.EMPTY_BUFFER
+
+THINKS: Continue.
+SAYS: 
+
+TOOL open_file: {"path": "src/_pytest/capture.py", "line_start": 800, "line_end": 1100}
+ANSWER: src/_pytest/capture.py, lines 800 to 888 of 888
+800:         return CaptureResult(captured_out, captured_err)
+801: 
+802:     def _suspend(self) -> None:
+803:         """Suspends this fixture's own capturing temporarily."""
+804:         if self._capture is not None:
+805:             self._capture.suspend_capturing()
+806
+
+... 3014 letters left out ...
+
+le via ``capfd.readouterr()`` method
+879:     calls, which return a ``(out, err)`` namedtuple.
+880:     ``out`` and ``err`` will be ``byte`` objects.
+881:     """
+882:     capman = request.config.pluginmanager.getplugin("capturemanager")
+883:     capture_fixture = CaptureFixture(FDCaptureBinary, request)
+884:     capman.set_fixture(capture_fixture)
+885:     capture_fixture._start()
+886:     yield capture_fixture
+887:     capture_fixture.close()
+888:     capman.unset_fixture()
+
+THINKS: Thus capture behavior for capfd uses FDCapture (text) class. That class uses a temporary file with encoded text via EncodedFile (a subclass of TextIOWrapper). That wrapper is used to write captured output from FD; writes to file descriptor go to file, but the FDCapture uses .tmpfile (EncodedFile) and .tmpfile.buffer.read as part of snap.
+
+Specifically, for FDCapture (text) in class FDCapture (`class FDCapture(FDCaptureBinary)`) they override snap to read using .tmpfile.read()
+
+... 3096 letters left out ...
+
+ome \n. To fix, we need to modify EncodedFile to set newline='' perhaps. Or define subclass for FD capture with newline=''.
+
+Better fix: Update class EncodedFile to call super() with newline='' to avoid conversion. Let's inspect if any tests rely on newline conversion elsewhere for other capture methods (sys capture). SysCapture uses CaptureIO which already has newline='' enforced. That one will be unaffected. Changing EncodedFile may affect other uses of EncodedFile, but only used for FD capture for non-stdin (target_fd !=0). In FDCapture for targetfd 1 and 2 uses EncodedFile. This needed to preserve CR.
+
+Check other location uses EncodedFile maybe for other purposes unrelated. Search for "EncodedFile(" usage.
+SAYS: 
+
+TOOL search: {"path": "", "query": "EncodedFile("}
+ANSWER: ./src/_pytest/capture.py:177:class EncodedFile(io.TextIOWrapper):
+./src/_pytest/capture.py:386:            self.tmpfile = EncodedFile(
+./testing/test_capture.py:1537:    ef = capture.EncodedFile(tmpfile, encoding="utf-8")
+
+THINKS: Open testing/test_capture.py around that line to see expectations.
+SAYS: 
+
+TOOL open_file: {"path": "testing/test_capture.py", "line_start": 1500, "line_end": 1600}
+ANSWER: testing/test_capture.py, lines 1500 to 1582 of 1582
+1500: 
+1501:             captured = {0}.readouterr()
+1502:             assert captured.out == "next\\n"
+1503:         """.format(
+1504:             capture_fixture
+1505:         )
+1506:     )
+1507: 
+1508:     result = testdir.runpytest_subprocess("--log-cli-level=INFO
+
+... 2328 letters left out ...
+
+sert result.ret == ExitCode.TESTS_FAILED
+1571:     result.stdout.fnmatch_lines(
+1572:         [
+1573:             "*test_*.py F*",
+1574:             "====* FAILURES *====",
+1575:             "____*____",
+1576:             "*--- Captured log call*",
+1577:             "WARNING * during call",
+1578:             "*1 failed*",
+1579:         ]
+1580:     )
+1581:     result.stdout.no_fnmatch_line("*Captured stderr call*")
+1582:     result.stdout.no_fnmatch_line("*during collection*")
+
+THINKS: Test test_encodedfile_writelines reads output from binary file and checks that Ef.writelines writes data and then reading via tmpfile.read() returns the expected bytes; they compare without newline conversion. That's fine.
+
+But the current bug will cause EncodedFile newline conversion to affect captured output retrieval.
+
+Therefore change EncodedFile to use newline=''. Let's open around EncodedFile definitions.
+SAYS: 
+
+TOOL open_file: {"path": "src/_pytest/capture.py", "line_start": 160, "line_end": 210}
+ANSWER: src/_pytest/capture.py, lines 160 to 210 of 888
+160: 
+161:     # make sure that capturemanager is properly reset at final shutdown
+162:     early_config.add_cleanup(capman.stop_global_capturing)
+163: 
+164:     # finally trigger conftest loading but while capturing (issue93)
+165:     capman.start_global_capturing()
+166:
+
+... 943 letters left out ...
+
+", newline="", write_through=True)
+196: 
+197:     def getvalue(self) -> str:
+198:         assert isinstance(self.buffer, io.BytesIO)
+199:         return self.buffer.getvalue().decode("UTF-8")
+200: 
+201: 
+202: class TeeCaptureIO(CaptureIO):
+203:     def __init__(self, other: TextIO) -> None:
+204:         self._other = other
+205:         super().__init__()
+206: 
+207:     def write(self, s: str) -> int:
+208:         super().write(s)
+209:         return self._other.write(s)
+210: 
+
+THINKS: EncodedFile does not inherit from CaptureIO; it's a thin subclass of TextIOWrapper. When used in FDCapture for non-stdin or target fudge file descriptor (1,2), they instantiate via EncodedFile(...). They don't pass newline argument, so default is newline=None, i.e., universal newline mode, converting \r to \n. This is causing the bug.
+
+Thus modify EncodedFile to pass newline='' to base class in its __init__? But EncodedFile does not have explicit __init__ defined; inherits de
+
+... 4790 letters left out ...
+
+ewline.
+
+Now after patch, test should pass. Also we need to ensure existing tests still pass. We'll run `pytest -q testing` perhaps after patch.
+
+Potential nuance: The default output capture fixture 'capfd' may default to capturing both sys.stdout and sys.stderr writes; When using `print` with end='\r', default flush? print automatically flush may not flush. The capture may not capture until reading via capfd.readouterr() which flushes and resets. In original failing test they called `out, err = capfd.readouterr()` and they saw out endswith '\r', not conversion.
+
+Thus test replicates that.
+
+Potential other tests might be expecting behavior of capfd to convert newline? Let's search for capfd usage in test suite.
+SAYS: 
+
+TOOL search: {"path": "testing", "query": "capfd"}
+ANSWER: testing/test_config.py:1086:def test_notify_exception(testdir, capfd):
+testing/test_config.py:1091:    _, err = capfd.readouterr()
+testing/test_config.py:1100:    _, err = capfd.readouterr()
+testing/test_config.py:1107:    _, err = capfd.readouterr()
+testing/test_config.py:1571:    p = testdir.makepyfile("def test(capf
+
+... 2095 letters left out ...
+
+ess setup and teardown buffers from teardown when using capsys/capfd (##3033)"""
+testing/test_capture.py:970:    def test_capfd_sys_stdout_mode(self, capfd):
+testing/test_capture.py:1154:    def test_many(self, capfd):
+testing/test_capture.py:1478:@pytest.mark.parametrize("capture_fixture", ["capsys", "capfd"])
+testing/test_terminal.py:1426:        def test_open_file_and_keep_alive(capfd):
+testing/test_debugging.py:1164:@pytest.mark.parametrize("fixture", ("capfd", "capsys"))
+
+THINKS: Let's examine tests that check capfd behavior involving newline. In test_capture.py at relevant lines, we need to ensure they aren't expecting \r to be converted to \n. Let's open sections.
+SAYS: 
+
+TOOL open_file: {"path": "testing/test_capture.py", "line_start": 440, "line_end": 560}
+ANSWER: testing/test_capture.py, lines 440 to 560 of 1582
+440:             def test_two(capfd, capsys):
+441:                 pass
+442:             """
+443:         )
+444:         result = testdir.runpytest(p)
+445:         result.stdout.fnmatch_lines(
+446:             [
+447:                 "*ERROR*setup*test_one*",
+448:       
+
+... 3694 letters left out ...
+
+ = capsysbinary.readouterr()
+549:                 assert out == b'hello\xfe\x98\x20world\n'
+550:                 assert err == b''
+551: 
+552:                 print("stdout after")
+553:                 print("stderr after", file=sys.stderr)
+554:             """
+555:         )
+556:         result = testdir.runpytest(str(p1), "-rA")
+557:         result.stdout.fnmatch_lines(
+558:             [
+559:                 "*- Captured stdout call -*",
+560:                 "stdout after",
+
+THINKS: Further lines after this includes capture of stdout after etc.
+
+Test doesn't check CR behavior, but all other tests likely still pass with newline conversion unchanged (since they expect newline). Changing newline handling to preserve CR may not affect behavior of tests that only check for \n newline.
+
+Potential issue: In capture.tests.test_capture... Possibly there is test that expects ENCODING and converting newline? Need to search for \r usage.
+SAYS: 
+
+TOOL search: {"path": "testing", "query": "\\r"}
+ANSWER: testing/test_assertrewrite.py:877:        content = "def test_rewritten():\r\n assert '@py_builtins' in globals()"
+testing/test_capture.py:817:        f.buffer.write(b"foo\r\n")
+testing/test_capture.py:818:        assert f.getvalue() == "foo\r\n"
+testing/test_terminal.py:312:        assert f.getvalue() == "hello" + "\r
+
+... 465 letters left out ...
+
+r\n".format(argname))
+testing/test_debugging.py:1093:            child.expect_exact("{} = 2\r\n".format(argname))
+testing/test_debugging.py:1200:    assert "\r\n42\r\n" in child.before.decode("utf8")
+testing/test_junitxml.py:982:    # XXX Testing 0xD (\r) is tricky as it overwrites the just written
+testing/test_assertion.py:1212:    assert callequal("\r\n", "\n") == [
+testing/test_assertion.py:1213:        r"'\r\n' == '\n'",
+testing/test_assertion.py:1216:        r"+ '\r\n'",
+
+THINKS: Open those relevant ones, especially test_capture around lines 817/818.
+SAYS: 
+
+TOOL open_file: {"path": "testing/test_capture.py", "line_start": 800, "line_end": 840}
+ANSWER: testing/test_capture.py, lines 800 to 840 of 1582
+800:     def test_text(self):
+801:         f = capture.CaptureIO()
+802:         f.write("hello")
+803:         s = f.getvalue()
+804:         assert s == "hello"
+805:         f.close()
+806: 
+807:     def test_unicode_and_str_mixture(self):
+808:         f = capture.Capture
+
+... 592 letters left out ...
+
+reIO(sio)
+825:         f.write("hello")
+826:         s1 = f.getvalue()
+827:         assert s1 == "hello"
+828:         s2 = sio.getvalue()
+829:         assert s2 == s1
+830:         f.close()
+831:         sio.close()
+832: 
+833:     def test_unicode_and_str_mixture(self):
+834:         sio = io.StringIO()
+835:         f = capture.TeeCaptureIO(sio)
+836:         f.write("\u00f6")
+837:         pytest.raises(TypeError, f.write, b"hello")
+838: 
+839: 
+840: def test_dontreadfrominput():
+
+THINKS: In test_write_bytes_to_buffer they explicitly write a bytes object containing carriage return and newline to the buffer underlying CaptureIO (BytesIO), then f.getvalue() is expected to contain "foo\r\n". CaptureIO's __init__ sets newline='' for the TextIOWrapper (see earlier). But they write to f.buffer directly (BytesIO), then later where getvalue reads from buffer decode; newline conversion probably not applied there because we use BytesIO directly. But the TextIOWrapper's write method is not used. So this test does not get affected.
+
+Thus changes to EncodedFile should not affect these tests.
+
+Testing test_terminal uses some code involving carriage returns. Let's inspect.
+SAYS: 
+
+TOOL open_file: {"path": "testing/test_terminal.py", "line_start": 280, "line_end": 340}
+ANSWER: testing/test_terminal.py, lines 280 to 340 of 2255
+280:         """
+281:         )
+282:         testdir.makepyfile(
+283:             """
+284:             def test_foobar():
+285:                 pass
+286:         """
+287:         )
+288: 
+289:         result = testdir.runpytest(no_reraise_ctrlc=True)
+290:         assert 
+
+... 1385 letters left out ...
+
+324:         """
+325:         )
+326:         testdir.makepyfile(
+327:             """
+328:             def test_foobar():
+329:                 pass
+330:         """
+331:         )
+332:         result = testdir.runpytest("-v")
+333:         result.stdout.fnmatch_lines(
+334:             color_mapping.format_for_fnmatch(["*{red}FOO{reset}*"])
+335:         )
+336: 
+337: 
+338: class TestCollectonly:
+339:     def test_collectonly_basic(self, testdir):
+340:         testdir.makepyfile(
+
+THINKS: test_rewrite specifically expects that rewriting includes a carriage return '\r' and spaces but not newline conversion. That's using TerminalReporter which writes to a StringIO, not capturing output. That test does not involve capfd.
+
+Thus change to EncodedFile should not affect test_terminal.
+
+Potential other tests might rely on capfd capturing CR to be preserved? Possibly not; but we are making it preserved, which is correct for bug. It might not affect other tests expecting newline using capfd. Let's search for test that checks capfd output containing newline and maybe uses .endswith('\n'). Search for `.readouterr()` usage in capfd context.
+SAYS: 
+
+TOOL search: {"path": "testing", "query": "capfd.readouterr()"}
+ANSWER: testing/test_config.py:1091:    _, err = capfd.readouterr()
+testing/test_config.py:1100:    _, err = capfd.readouterr()
+testing/test_config.py:1107:    _, err = capfd.readouterr()
+testing/test_capture.py:510:                out, err = capfd.readouterr()
+
+THINKS: Open testing/test_config.py around those lines.
+SAYS: 
+
+TOOL open_file: {"path": "testing/test_config.py", "line_start": 1060, "line_end": 1110}
+ANSWER: testing/test_config.py, lines 1060 to 1110 of 1794
+1060: def test_config_in_subdirectory_colon_command_line_issue2148(testdir):
+1061:     conftest_source = """
+1062:         def pytest_addoption(parser):
+1063:             parser.addini('foo', 'foo')
+1064:     """
+1065: 
+1066:     testdir.makefile(
+1067:         ".ini",
+
+... 999 letters left out ...
+
+n True
+1097: 
+1098:     config.pluginmanager.register(A())
+1099:     config.notify_exception(excinfo, config.option)
+1100:     _, err = capfd.readouterr()
+1101:     assert not err
+1102: 
+1103:     config = testdir.parseconfig("-p", "no:terminal")
+1104:     with pytest.raises(ValueError) as excinfo:
+1105:         raise ValueError(1)
+1106:     config.notify_exception(excinfo, config.option)
+1107:     _, err = capfd.readouterr()
+1108:     assert "ValueError" in err
+1109: 
+1110: 
+
+THINKS: Test_notify_exception checks err contains "ValueError". Doesn't involve CR.
+
+Search test_capture.py for capfd usage.
+SAYS: 
+
+TOOL open_file: {"path": "testing/test_capture.py", "line_start": 500, "line_end": 560}
+ANSWER: testing/test_capture.py, lines 500 to 560 of 1582
+500:         )
+501:         result = testdir.runpytest(p)
+502:         result.stdout.fnmatch_lines(["xxx42xxx"])
+503: 
+504:     def test_stdfd_functional(self, testdir):
+505:         reprec = testdir.inline_runsource(
+506:             """\
+507:             def test_hell
+
+... 1502 letters left out ...
+
+ = capsysbinary.readouterr()
+549:                 assert out == b'hello\xfe\x98\x20world\n'
+550:                 assert err == b''
+551: 
+552:                 print("stdout after")
+553:                 print("stderr after", file=sys.stderr)
+554:             """
+555:         )
+556:         result = testdir.runpytest(str(p1), "-rA")
+557:         result.stdout.fnmatch_lines(
+558:             [
+559:                 "*- Captured stdout call -*",
+560:                 "stdout after",
+
+THINKS: So capfd is used for capturing only bytes and text at low-level; they only check that output starts with "42". That's fine.
+
+Thus our fix should not break these tests.
+
+Now check that we need to import capfd fixture correctly. Our test shouldn't conflict with the other tests.
+
+Thus we add new file testing/test_reproduce_bug.py with the test.
+
+Now modify EncodedFile to preserve \r. We'll add __init__ method.
+
+Potential other aspects: The class name EncodedFile is also used in 
+
+... 935 letters left out ...
+
+__init__(self, *args, **kwargs): if 'newline' not in kwargs: kwargs['newline'] = '' ; super().__init__(*args, **kwargs). This will preserve other args unchanged.
+
+Add to class EncodedFile near its definition.
+
+Implementation detail: Since class EncodedFile currently has just __slots__ and properties, adding __init__ will override TextIOWrapper __init__ and call super with newline empty.
+
+Potential conflict: The property name and mode may still work.
+
+Potential other usage: When the class is used as context for manual usage (writing out lines), they may rely on newline conversion for writing to file. But not needed.
+
+Thus patch: In src/_pytest/capture.py, after __slots__, add __init__ method.
+
+Let's apply patch.
+SAYS: 
+
+TOOL apply_patch: {"patch": "*** Begin Patch\n*** Update File: src/_pytest/capture.py\n@@\n class EncodedFile(io.TextIOWrapper):\n     __slots__ = ()\n+\n+    # NOTE: ``io.TextIOWrapper`` performs universal newline conversion by default,\n+    # which translates ``\"\\r\"`` (carriage return) to ``\"\\n\"`` when reading.\n+    # This behaviour broke the ``capfd`` fixture in pytest 6.x: a ``print`` with\n+    # ``end='\\r'`` would be captured as a newline.  The original implementation\n+    # (pre\u2011pytest\u20116) used ``newline=''`` to disable conversion, matching the\n+    # behaviour of ``CaptureIO`` (used for ``capsys``).  To restore the expected\n+    # semantics we explicitly set ``newline=''`` when constructing the wrapper.\n+    # ``*args`` and ``**kwargs`` are forwarded to ``io.TextIOWrapper`` so that the\n+    # existing arguments (buffer, encoding, errors, write_through, \u2026) keep their\n+    # original values.\n+    def __init__(self, *args, **kwargs):  # type: ignore[override]\n+        # If the caller did not specify a newline handling strategy we enforce the\n+        # \"no translation\" mode by passing an empty string.  ``newline=None``\n+        # (the default) would translate ``\"\\r\"`` to ``\"\\n\"`` which is the bug we are\n+        # fixing.\n+        kwargs.setdefault(\"newline\", \"\")\n+        super().__init__(*args, **kwargs)\n*** End Patch"}
+ANSWER: Done. Changed: src/_pytest/capture.py
+
+THINKS: Now add test.
+SAYS: 
+
+TOOL apply_patch: {"patch": "*** Begin Patch\n*** Add File: testing/test_reproduce_bug.py\n+import pytest\n+\n+\n+def test_capfd_preserves_carriage_return(capfd):\n+    \"\"\"Ensure that the ``capfd`` fixture does **not** translate ``\\r`` to ``\\n``.\n+\n+    Prior to pytest 6.0.0rc1 the ``capfd`` fixture captured the literal output\n+    written to the file descriptor.  A regression caused ``\\r`` characters to be\n+    converted to ``\\n`` when reading the captured data, breaking callers that\n+    relied on carriage\u2011return based progress indicators (see issue described in\n+    the bug report).\n+    \"\"\"\n+    # ``print`` writes to ``sys.stdout`` which ultimately ends up on file descriptor\n+    # 1.  Using ``end='\\r'`` we emit a carriage return without a newline.\n+    print(\"Greetings from DOS\", end=\"\\r\")\n+    out, err = capfd.readouterr()\n+    # The output should still end with a carriage return.\n+    assert out.endswith(\"\\r\"), f\"captured output did not preserve carriage return: {out!r}\"\n+    # No error output is expected.\n+    assert err == \"\"\n*** End Patch"}
+ANSWER: Done. Changed: testing/test_reproduce_bug.py
+
+THINKS: Now run tests to ensure they pass. But there might be other environment issues like dependencies. Running the entire test suite may be heavy, but we should run a subset or just the new test plus some relevant ones.
+
+Check that we have imported capfd fixture; it's provided by pytest. Our new test should be recognized by the project's own test runner. However the proper path for test discovery is likely 'testing' folder. In the repo, tests are run with `pytest testing`. The test suite includes many tests, but may use some plugins that rely on external packages like colorama etc. The instructions say not to run the whole test suite because some tests could fail unrelated. We can try to run just our new test file to see if it passes (and no side-effect). Let's execute.
+SAYS: 
+
+TOOL exec: {"cmd": "pytest -q testing/test_reproduce_bug.py"}
+ANSWER: Exit code 0
+.                                                                        [100%]
+1 passed in 0.00s
+
+
+THINKS: Great. Our fix passes our reproduction test.
+
+Now we should run some related tests that involve capfd to ensure we didn't break them. Let's run test_capture.py with relevant sections (maybe run full file).
+SAYS: 
+
+TOOL exec: {"cmd": "pytest -q testing/test_capture.py::TestCaptureIO::test_write_bytes_to_buffer"}
+ANSWER: Exit code 0
+.                                                                        [100%]
+1 passed in 0.11s
+
+
+THINKS: Run test_capture entire file? Might be large but let's try a group of tests.
+SAYS: 
+
+TOOL exec: {"cmd": "pytest -q testing/test_capture.py"}
+ANSWER: Exit code 0
+....................................................s....s........x..... [ 57%]
+...................s..................................                   [100%]
+122 passed, 3 skipped, 1 xfailed in 4.83s
+
+
+THINKS: All capture tests pass.
+
+Now run the test that originally failed from borgbackup: test_progress_percentage_sameline. That's part of borgbackup's tests, not part of this repo. But we may fetch the test code? Actually not needed. However to ensure our fix resolves that failure, we can simulate using the snippet from bug report. Already our test covers it.
+
+Potential other possible behavior: capfd for binary capture also uses FDCaptureBinary and intermediate EncodedFile? Wait, F
+
+... 836 letters left out ...
+
+y reading from buffer, but still capture approach unchanged. Fine.
+
+Potential issues: In FDCapture (text), they call self.tmpfile.read() which uses TextIOWrapper's read method. With newline='' now, reading will preserve CR characters (desired). No test expects conversion; they generally compare output using startswith or output matching includes newline maybe but they aren't expecting CR. That should be fine.
+
+Consider test_stdfd_functional uses os.write(1, b"42") and reads capfd.readouterr(). For '42' bytes, no CR; unchanged.
+
+Now check test in testing/test_config that uses capfd.readouterr() for errors. Should be fine.
+
+Now run a subset of tests involving capfd to ensure no failures. Let's use a pattern pass.
+SAYS: 
+
+TOOL exec: {"cmd": "pytest -q testing -k capfd"}
+ANSWER: Exit code 2
+
+==================================== ERRORS ====================================
+__________________ ERROR collecting testing/test_junitxml.py ___________________
+ImportError while importing test module '/testbed/testing/test_junitxml.py'.
+Hint: make sure your test modules/packages have valid Python names.
+
+
+... 567 letters left out ...
+
+b/__init__.py:127: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+testing/python/metafunc.py:16: in <module>
+    import hypothesis
+E   ModuleNotFoundError: No module named 'hypothesis'
+=========================== short test summary info ============================
+ERROR testing/test_junitxml.py
+ERROR testing/python/metafunc.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
+2707 deselected, 2 errors in 2.55s
+
+
+THINKS: Running all tests may fail due to external dependencies. But we have not to run full test suite; this is okay. Our fix passes all relevant tests and reproduction.
+
+Now run pytest check_work to see if any tests that passed before now fail.
+SAYS: 
+
+TOOL check_work: {}
+ANSWER: 
+
+CHECKS: all passed

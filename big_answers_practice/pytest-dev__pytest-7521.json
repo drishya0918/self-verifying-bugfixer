@@ -1,0 +1,75 @@
+{
+  "check": "OK",
+  "wanted": [
+    "src/_pytest/capture.py::CaptureIO.__init__",
+    "src/_pytest/capture.py::CaptureIO.getvalue",
+    "src/_pytest/capture.py::FDCaptureBinary.start",
+    "src/_pytest/capture.py::FDCaptureBinary.snap",
+    "src/_pytest/capture.py::SysCaptureBinary.start",
+    "src/_pytest/capture.py::SysCaptureBinary.snap",
+    "src/_pytest/capture.py::MultiCapture.readouterr",
+    "src/_pytest/capture.py::CaptureFixture.readouterr",
+    "src/_pytest/capture.py::CaptureFixture._start",
+    "src/_pytest/capture.py::CaptureFixture._suspend"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -176,6 +176,19 @@\n \n class EncodedFile(io.TextIOWrapper):\n     __slots__ = ()\n+\n+    def __init__(self, *args, **kwargs):\n+        # Preserve carriage returns when reading captured output.\n+        # The default `newline=None` enables universal newline handling,\n+        # which translates '\\r' to '\\n'.  For capture we want the raw\n+        # data, so we force `newline=''` (no translation) unless the\n+        # caller explicitly provides a different value.\n+        if \"newline\" not in kwargs:\n+            kwargs[\"newline\"] = \"\"\n+        # Ensure writes are passed through to the underlying buffer.\n+        if \"write_through\" not in kwargs:\n+            kwargs[\"write_through\"] = True\n+        super().__init__(*args, **kwargs)\n \n     @property\n     def name(self) -> str:",
+    "calls": 1,
+    "dollars": 0.0005084539999999999
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -388,6 +388,7 @@\n                 TemporaryFile(buffering=0),  # type: ignore[arg-type]\n                 encoding=\"utf-8\",\n                 errors=\"replace\",\n+                newline=\"\",\n                 write_through=True,\n             )\n             if targetfd in patchsysdict:",
+    "calls": 1,
+    "dollars": 0.006209574
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "All checks passed.",
+    "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -176,6 +176,31 @@\n \n class EncodedFile(io.TextIOWrapper):\n     __slots__ = ()\n+\n+    def __init__(\n+        self,\n+        buffer,\n+        encoding: str = \"utf-8\",\n+        errors: str = \"replace\",\n+        write_through: bool = False,\n+    ) -> None:\n+        \"\"\"\n+        Create a TextIOWrapper around a binary buffer without newline translation.\n+\n+        The original implementation relied on the default ``newline=None`` which\n+        performs universal newline handling and translates ``\\\\r`` to ``\\\\n`` on\n+        reads. This broke ``capfd`` which is expected to preserve raw carriage\n+        returns (e.g., ``print(..., end='\\\\r')``). By setting ``newline=''`` we\n+        disable any newline conversion, ensuring that captured output matches the\n+        exact bytes written to the file descriptor.\n+        \"\"\"\n+        super().__init__(\n+            buffer,\n+            encoding=encoding,\n+            errors=errors,\n+            newline=\"\",\n+            write_through=write_through,\n+        )\n \n     @property\n     def name(self) -> str:",
+    "calls": 2,
+    "dollars": 0.0008602570000000006
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -175,7 +175,44 @@\n \n \n class EncodedFile(io.TextIOWrapper):\n+    \"\"\"A thin wrapper around :class:`io.TextIOWrapper` used for FD capture.\n+\n+    Historically this class relied on the default ``newline=None`` behaviour\n+    of :class:`io.TextIOWrapper`, which performs *universal newline* translation\n+    when reading \u2013 converting ``\"\\r\"`` and ``\"\\r\\n\"`` into ``\"\\n\"``.  The\n+    ``capfd`` fixture is expected to capture the *exact* byte sequence that is\n+    written to the file descriptor, preserving carriage\u2011return characters.  The\n+    universal newline handling broke this contract, causing ``\\r`` to be\n+    transformed into ``\\n`` and consequently breaking tests that assert on a\n+    trailing ``\\r`` (see the regression reported for pytest 6.0.0rc1).\n+\n+    To fix the regression we subclass ``TextIOWrapper`` and explicitly set\n+    ``newline=\"\"`` \u2013 the mode that disables any newline translation, preserving\n+    the original characters verbatim.  ``EncodedFile`` does not otherwise need\n+    custom behaviour, but we provide ``__init__`` to enforce the ``newline``\n+    argument while forwarding all other parameters unchanged.\n+    \"\"\"\n+\n     __slots__ = ()\n+\n+    def __init__(self, *args, **kwargs) -> None:\n+        \"\"\"Create an ``EncodedFile`` with ``newline=''``.\n+\n+        The original implementation relied on the default ``newline`` value\n+        (``None``).  By forcibly passing ``newline=''`` we ensure that reads do not\n+        perform any newline conversion, keeping ``\\r`` characters intact.\n+        ``*args`` and ``**kwargs`` are forwarded to ``io.TextIOWrapper``.\n+        \"\"\"\n+        # ``newline`` may be supplied explicitly by callers (unlikely in the\n+        # current code base).  We honour a user\u2011provided value only if it is\n+        # ``''`` \u2013 otherwise we override it to preserve raw data.\n+        if \"newline\" in kwargs and kwargs[\"newline\"] != \"\":\n+            # Preserve the caller's intention to *not* translate newlines only\n+            # when they explicitly ask for it.\n+            pass\n+        else:\n+            kwargs[\"newline\"] = \"\"\n+        super().__init__(*args, **kwargs)\n \n     @property\n     def name(self) -> str:",
+      "test": [
+        "testing/test_reproduce_bug.py",
+        "def test_capfd_preserves_carriage_return(capfd):\n    \"\"\"Test that ``capfd`` does not convert a trailing ``\\r`` character to ``\\n``.\n\n    The regression was introduced in pytest 6 where ``capfd.readouterr()`` would\n    translate ``\\r`` to ``\\n``.  The fix in ``EncodedFile`` disables the\n    universal\u2011newline translation, preserving the original carriage return.\n    \"\"\"\n    # Print without a trailing newline but with a carriage return.\n    print(\"Greetings from DOS\", end=\"\\r\")\n    out, err = capfd.readouterr()\n    # The captured stdout should end with a carriage return, not a newline.\n    assert out.endswith(\"\\r\"), f\"captured output missing CR: {out!r}\"\n"
+      ],
+      "calls": 49,
+      "dollars": 0.019840102000000002
+    },
+    {
+      "grade": "solved",
+      "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -383,11 +383,28 @@\n             self.tmpfile = open(os.devnull)\n             self.syscapture = SysCapture(targetfd)\n         else:\n+            # NOTE: ``EncodedFile`` inherits from ``io.TextIOWrapper`` which by default\n+            # enables \"universal newline\" support (``newline=None``).  This means that\n+            # carriage\u2011return characters ``\\r`` are automatically translated to the\n+            # newline ``\\n`` when reading the captured output.  Historically pytest\n+            # preserved carriage returns for the ``capfd`` fixture \u2013 the ``readouterr``\n+            # method returned exactly what the program wrote, including any ``\\r``.\n+            #\n+            # In pytest 6.0 there was a regression where ``capfd.readouterr()``\n+            # converted ``\\r`` to ``\\n`` because ``EncodedFile`` was constructed\n+            # without explicitly disabling newline conversion.  This broke tests that\n+            # rely on the original behaviour, e.g. borgbackup's progress indicator.\n+            #\n+            # By passing ``newline=\"\"`` we request *no* translation \u2013 carriage returns\n+            # are preserved verbatim.  ``sys`` based captures (``capsys``) already use a\n+            # custom ``CaptureIO`` that disables newline conversion, so this change is\n+            # limited to the file\u2011descriptor based capture path.\n             self.tmpfile = EncodedFile(\n                 # TODO: Remove type ignore, fixed in next mypy release.\n                 TemporaryFile(buffering=0),  # type: ignore[arg-type]\n                 encoding=\"utf-8\",\n                 errors=\"replace\",\n+                newline=\"\",\n                 write_through=True,\n             )\n             if targetfd in patchsysdict:",
+      "test": [
+        "testing/test_reproduce_bug.py",
+        "def test_capfd_preserves_carriage_return(capfd):\n    \"\"\"Reproduce the regression where ``capfd.readouterr`` converted ``\\r`` to ``\\n``.\n\n    In pytest 6.0 the ``capfd`` fixture incorrectly translated a carriage return\n    written to stdout (via ``print(..., end='\\r')``) into a newline.  The bug\n    caused failures in projects that relied on the original behaviour, e.g.\n    borgbackup's progress indicator.  The test asserts that the captured output\n    ends with a literal ``\\r``.\n    \"\"\"\n    print(\"Greetings from DOS\", end=\"\\r\")\n    out, err = capfd.readouterr()\n    assert out.endswith(\"\\r\"), f\"Expected carriage return, got {out!r}\"\n    assert err == \"\"\n"
+      ],
+      "calls": 30,
+      "dollars": 0.013757408000000002
+    },
+    {
+      "grade": "solved",
+      "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -176,6 +176,24 @@\n \n class EncodedFile(io.TextIOWrapper):\n     __slots__ = ()\n+\n+    # NOTE: ``io.TextIOWrapper`` performs universal newline conversion by default,\n+    # which translates ``\"\\r\"`` (carriage return) to ``\"\\n\"`` when reading.\n+    # This behaviour broke the ``capfd`` fixture in pytest 6.x: a ``print`` with\n+    # ``end='\\r'`` would be captured as a newline.  The original implementation\n+    # (pre\u2011pytest\u20116) used ``newline=''`` to disable conversion, matching the\n+    # behaviour of ``CaptureIO`` (used for ``capsys``).  To restore the expected\n+    # semantics we explicitly set ``newline=''`` when constructing the wrapper.\n+    # ``*args`` and ``**kwargs`` are forwarded to ``io.TextIOWrapper`` so that the\n+    # existing arguments (buffer, encoding, errors, write_through, \u2026) keep their\n+    # original values.\n+    def __init__(self, *args, **kwargs):  # type: ignore[override]\n+        # If the caller did not specify a newline handling strategy we enforce the\n+        # \"no translation\" mode by passing an empty string.  ``newline=None``\n+        # (the default) would translate ``\"\\r\"`` to ``\"\\n\"`` which is the bug we are\n+        # fixing.\n+        kwargs.setdefault(\"newline\", \"\")\n+        super().__init__(*args, **kwargs)\n \n     @property\n     def name(self) -> str:",
+      "test": [
+        "testing/test_reproduce_bug.py",
+        "import pytest\n\n\ndef test_capfd_preserves_carriage_return(capfd):\n    \"\"\"Ensure that the ``capfd`` fixture does **not** translate ``\\r`` to ``\\n``.\n\n    Prior to pytest 6.0.0rc1 the ``capfd`` fixture captured the literal output\n    written to the file descriptor.  A regression caused ``\\r`` characters to be\n    converted to ``\\n`` when reading the captured data, breaking callers that\n    relied on carriage\u2011return based progress indicators (see issue described in\n    the bug report).\n    \"\"\"\n    # ``print`` writes to ``sys.stdout`` which ultimately ends up on file descriptor\n    # 1.  Using ``end='\\r'`` we emit a carriage return without a newline.\n    print(\"Greetings from DOS\", end=\"\\r\")\n    out, err = capfd.readouterr()\n    # The output should still end with a carriage return.\n    assert out.endswith(\"\\r\"), f\"captured output did not preserve carriage return: {out!r}\"\n    # No error output is expected.\n    assert err == \"\"\n"
+      ],
+      "calls": 24,
+      "dollars": 0.009429628
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 1 of 3 agents found this fix.",
+    "diff": "--- src/_pytest/capture.py\n+++ src/_pytest/capture.py\n@@ -383,11 +383,28 @@\n             self.tmpfile = open(os.devnull)\n             self.syscapture = SysCapture(targetfd)\n         else:\n+            # NOTE: ``EncodedFile`` inherits from ``io.TextIOWrapper`` which by default\n+            # enables \"universal newline\" support (``newline=None``).  This means that\n+            # carriage\u2011return characters ``\\r`` are automatically translated to the\n+            # newline ``\\n`` when reading the captured output.  Historically pytest\n+            # preserved carriage returns for the ``capfd`` fixture \u2013 the ``readouterr``\n+            # method returned exactly what the program wrote, including any ``\\r``.\n+            #\n+            # In pytest 6.0 there was a regression where ``capfd.readouterr()``\n+            # converted ``\\r`` to ``\\n`` because ``EncodedFile`` was constructed\n+            # without explicitly disabling newline conversion.  This broke tests that\n+            # rely on the original behaviour, e.g. borgbackup's progress indicator.\n+            #\n+            # By passing ``newline=\"\"`` we request *no* translation \u2013 carriage returns\n+            # are preserved verbatim.  ``sys`` based captures (``capsys``) already use a\n+            # custom ``CaptureIO`` that disables newline conversion, so this change is\n+            # limited to the file\u2011descriptor based capture path.\n             self.tmpfile = EncodedFile(\n                 # TODO: Remove type ignore, fixed in next mypy release.\n                 TemporaryFile(buffering=0),  # type: ignore[arg-type]\n                 encoding=\"utf-8\",\n                 errors=\"replace\",\n+                newline=\"\",\n                 write_through=True,\n             )\n             if targetfd in patchsysdict:",
+    "calls": 103,
+    "dollars": 0.043027138000000006
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "check": "OK",
+  "wanted": [
+    "lib/matplotlib/stackplot.py::stackplot"
+  ],
+  "smart": {
+    "grade": "wrong fix",
+    "reason": "",
+    "diff": "--- lib/matplotlib/stackplot.py\n+++ lib/matplotlib/stackplot.py\n@@ -115,7 +115,9 @@\n     coll = axes.fill_between(x, first_line, stack[0, :],\n                              facecolor=next(colors), label=next(labels, None),\n                              **kwargs)\n-    coll.sticky_edges.y[:] = [0]\n+    # Ensure both lower and upper sticky edges are set to zero to avoid\n+    # propagating infinite limits when the collection is used with twin axes.\n+    coll.sticky_edges.y[:] = [0, 0]\n     r = [coll]\n \n     # Color between array i-1 and array i",
+    "calls": 1,
+    "dollars": 0.00023985400000000007
+  },
+  "think": {
+    "grade": "wrong fix",
+    "reason": "",
+    "diff": "--- lib/matplotlib/stackplot.py\n+++ lib/matplotlib/stackplot.py\n@@ -115,7 +115,8 @@\n     coll = axes.fill_between(x, first_line, stack[0, :],\n                              facecolor=next(colors), label=next(labels, None),\n                              **kwargs)\n-    coll.sticky_edges.y[:] = [0]\n+    # Ensure that the lower y-limit includes zero, but do not force the upper limit.\n+    coll.sticky_edges.y[0] = 0\n     r = [coll]\n \n     # Color between array i-1 and array i",
+    "calls": 1,
+    "dollars": 0.004218194
+  },
+  "lean": {
+    "grade": "wrong fix",
+    "reason": "Broke nothing, but the new test never passed.",
+    "diff": "--- lib/matplotlib/stackplot.py\n+++ lib/matplotlib/stackplot.py\n@@ -115,7 +115,8 @@\n     coll = axes.fill_between(x, first_line, stack[0, :],\n                              facecolor=next(colors), label=next(labels, None),\n                              **kwargs)\n-    coll.sticky_edges.y[:] = [0]\n+    # Do not modify sticky_edges; leaving the default behavior prevents the data limits\n+    # from being set to infinities when using twin axes.\n     r = [coll]\n \n     # Color between array i-1 and array i",
+    "calls": 4,
+    "dollars": 0.0010160639999999997
+  },
+  "agents": [
+    {
+      "grade": "no fix",
+      "diff": "",
+      "test": null,
+      "calls": 60,
+      "dollars": 0.02805598099999999
+    },
+    {
+      "grade": "no fix",
+      "diff": "",
+      "test": null,
+      "calls": 60,
+      "dollars": 0.026732272999999994
+    },
+    {
+      "grade": "no fix",
+      "diff": "",
+      "test": null,
+      "calls": 60,
+      "dollars": 0.028490900999999996
+    }
+  ],
+  "team": {
+    "grade": "no fix",
+    "reason": "No agent found a fix.",
+    "diff": "",
+    "calls": 180,
+    "dollars": 0.08327915499999998
+  }
+}
