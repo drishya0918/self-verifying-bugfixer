@@ -1,0 +1,70 @@
+name: Fair test
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      bugs: ${{ steps.read.outputs.bugs }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "bugs=$(jq -c '[.[].id]' fair_bugs.json)" >> "$GITHUB_OUTPUT"
+      - name: Is the API key there?
+        env:
+          KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::Add the secret OPENROUTER_API_KEY first"; exit 1; fi
+
+  solve:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        bug: ${{ fromJson(needs.list.outputs.bugs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --break-system-packages -r requirements.txt
+      - run: python3 fair_test.py run "$BUG"
+        env:
+          BUG: ${{ matrix.bug }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_MODEL: openai/gpt-oss-120b
+          PYTHONUNBUFFERED: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: answer-${{ matrix.bug }}
+          path: fair_answers/
+          if-no-files-found: ignore
+
+  score:
+    needs: solve
+    if: always() && needs.solve.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: fair_answers
+          merge-multiple: true
+      - run: pip install --break-system-packages -r requirements.txt
+      - run: python3 fair_test.py score | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          OPENROUTER_API_KEY: not-needed-here
+      - name: Save the results in the repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fair_answers results_fair_*.json
+          git commit -m "Results of the fair test"
+          git pull --rebase
+          git push
