@@ -1,5 +1,6 @@
 import atexit
 import os
+import threading
 import time
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -26,6 +27,7 @@ else:
     extra = {}
 
 used = {"calls": 0, "tokens": 0, "dollars": 0}
+counting = threading.Lock()
 
 
 def ask(role, task):
@@ -43,6 +45,32 @@ def ask(role, task):
     used["tokens"] += response.usage.total_tokens
     used["dollars"] += getattr(response.usage, "cost", 0) or 0
     return response.choices[0].message.content
+
+
+def chat(messages, tools, effort="high"):
+    """One step of an AI that works with tools. Returns its message, the cost and the length of the question."""
+    time.sleep(wait)
+    if PROVIDER == "openrouter":
+        thinking = {"reasoning": {"effort": effort}}
+    else:
+        thinking = {"reasoning_effort": effort}
+    response = client.chat.completions.create(
+        model=os.getenv("GROQ_MODEL"),
+        temperature=1,
+        max_tokens=30_000,
+        messages=messages,
+        tools=tools,
+        extra_body={**extra, **thinking},
+        timeout=400,
+    )
+    if not response.choices:
+        raise RuntimeError(f"The provider sent no answer: {getattr(response, 'error', None)}")
+    dollars = getattr(response.usage, "cost", 0) or 0
+    with counting:  # three AIs work at the same time
+        used["calls"] += 1
+        used["tokens"] += response.usage.total_tokens
+        used["dollars"] += dollars
+    return response.choices[0].message.model_dump(exclude_none=True), dollars, response.usage.prompt_tokens
 
 
 def show_usage():

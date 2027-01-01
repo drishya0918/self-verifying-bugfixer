@@ -1,0 +1,85 @@
+name: Big test
+
+on:
+  workflow_dispatch:
+    inputs:
+      part:
+        description: practice = bugs we know, final = new bugs (only once)
+        type: choice
+        options: [practice, final]
+        default: practice
+
+permissions:
+  contents: read
+
+env:
+  PART: ${{ inputs.part }}
+  GROQ_MODEL: openai/gpt-oss-120b
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      bugs: ${{ steps.read.outputs.bugs }}
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is the API key there?
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then echo "::error::Add the secret OPENROUTER_API_KEY first"; exit 1; fi
+      - run: pip install --break-system-packages -r requirements.txt
+      - name: Can the AI use the tools?
+        run: python3 agent.py
+      - id: read
+        run: |
+          bugs=$(python3 big_test.py list "$PART")
+          echo "bugs=$bugs" >> "$GITHUB_OUTPUT"
+
+  solve:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        bug: ${{ fromJson(needs.list.outputs.bugs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --break-system-packages -r requirements.txt
+      - run: python3 big_test.py run "$PART" "$BUG"
+        env:
+          BUG: ${{ matrix.bug }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: answer-${{ matrix.bug }}
+          path: big_answers_${{ inputs.part }}/
+          if-no-files-found: ignore
+
+  score:
+    needs: solve
+    if: always() && needs.solve.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      OPENROUTER_API_KEY: not-needed-here
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: big_answers_${{ inputs.part }}
+          merge-multiple: true
+      - run: pip install --break-system-packages -r requirements.txt
+      - run: python3 big_test.py score "$PART" | tee "big_scores_$PART.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save the results in the repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "big_answers_$PART" "big_scores_$PART.md"
+          git commit -m "Results of the big test ($PART)"
+          git pull --rebase
+          git push

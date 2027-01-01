@@ -98,3 +98,38 @@ the run and do not change until it ends.
     tests and not the failure. This also affected the lean team in the exam.
   - The search for names picked up normal words such as "line", "test" and "Python".
   - xarray-4094: wrong fix although its own test passed.
+- Practice run 2, after these repairs: 7 of 10. It was tuned on these same bugs, so this is not a
+  fair score.
+
+## Fair test (10 new bugs, same rules, one run on GitHub Actions)
+
+Code and bugs saved in Git before the run. Rule set before the run: the system that solves
+the most becomes the main version, and nothing is changed afterwards.
+
+| | Solved | AI calls | Cost |
+|---|---|---|---|
+| Smart single AI | 3 of 8 | 10 | $0.0036 |
+| Lean team | 4 of 8 | 27 | $0.0088 |
+| Searching team | 3 of 8 | 67 | $0.0317 |
+
+- The lean team is the main version. One bug more is not proof that it is better.
+- The searching team fell from 7 of 10 in practice to 3 of 8 on new bugs: overfitting.
+- Left out for all three: scikit-learn-25232 and astropy-14309. The real fix was not marked as
+  solved on GitHub's machine. The reason is not known yet.
+- All three failed on the three matplotlib bugs (26208, 25479, 23476).
+- scikit-learn-11310: the smart AI's edit was refused. The lean team's retry solved it.
+- pytest-10081: the lean team's first answer was right and the smart AI's was wrong, for the same
+  question. That is luck, not a result of the checks.
+- pytest-7205: the lean team lost. It only changed how bytes are shown, the real fix changes all values.
+
+## Agent team (started after the fair test)
+
+- Reason: in the fair test every version wrote its fix without running anything first. Research on
+  SWE-bench Verified shows that this AI model scores about 26% in a general setup and about 60% when it
+  gets the tools it was trained with (arXiv 2604.00362).
+- New: each agent works in its own container with five tools (print_tree, search, open_file,
+  apply_patch, exec). Code checks send it back if old tests break or its own test does not show the bug.
+- Three agents work on each bug. Plain code chooses: every fix faces the tests of all agents.
+- The Git history is removed from the container, so the real fix cannot be looked up.
+- A second single AI with more thinking is measured too, so that more thinking is not mistaken for teamwork.
+- To save money: practice on 6 of the 18 known bugs (every third), final on 20 new bugs, picked before the first practice run, one run.
