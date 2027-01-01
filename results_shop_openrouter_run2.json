@@ -1,0 +1,302 @@
+{
+  "smart: coupon_last_day": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/coupons.py": "from dataclasses import dataclass\nfrom datetime import date\n\nfrom shop.money import percent_of\n\n\n@dataclass\nclass Coupon:\n    \"\"\"min_total is the smallest cart it works for. With a category, only the\n    products of that category get cheaper.\"\"\"\n    percent: int\n    expires: date\n    min_total: int = 0\n    category: str | None = None\n\n\ndef discount(coupon, cart, today):\n    \"\"\"Rupees taken off the cart. 0 if the coupon cannot be used.\n\n    A coupon still works on the day it expires. min_total looks at the whole cart,\n    also for a coupon with a category.\n    \"\"\"\n    # The coupon is valid through its expiration date, so it should only be\n    # considered invalid when the current day is *after* the expiration date.\n    if today > coupon.expires or cart.subtotal() < coupon.min_total:\n        return 0\n    return percent_of(cart.subtotal(coupon.category), coupon.percent)\n"
+    },
+    "calls": 1,
+    "dollars": 0.0002006270000000001
+  },
+  "lean: coupon_last_day": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/coupons.py": "from dataclasses import dataclass\nfrom datetime import date\n\nfrom shop.money import percent_of\n\n\n@dataclass\nclass Coupon:\n    \"\"\"min_total is the smallest cart it works for. With a category, only the\n    products of that category get cheaper.\"\"\"\n    percent: int\n    expires: date\n    min_total: int = 0\n    category: str | None = None\n\n\ndef discount(coupon, cart, today):\n    \"\"\"Rupees taken off the cart. 0 if the coupon cannot be used.\n\n    A coupon still works on the day it expires. min_total looks at the whole cart,\n    also for a coupon with a category.\n    \"\"\"\n    # The coupon is valid through its expiration date, so it should only be\n    # considered invalid *after* that date.\n    if today > coupon.expires or cart.subtotal() < coupon.min_total:\n        return 0\n    return percent_of(cart.subtotal(coupon.category), coupon.percent)\n"
+    },
+    "calls": 1,
+    "dollars": 0.00014621049999999965
+  },
+  "smart: tax_rounding": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/money.py": "def percent_of(amount, percent):\n    \"\"\"The given percent of an amount, rounded to the nearest rupee. Half a rupee goes up.\"\"\"\n    # Compute the percentage and round half up to the nearest integer rupee.\n    # Adding 50 before integer division implements rounding for positive amounts.\n    return (amount * percent + 50) // 100\n"
+    },
+    "calls": 1,
+    "dollars": 0.00019254100000000007
+  },
+  "lean: tax_rounding": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/money.py": "def percent_of(amount, percent):\n    \"\"\"The given percent of an amount, rounded to the nearest rupee. Half a rupee goes up.\"\"\"\n    # Compute the percentage and round half up to the nearest integer rupee.\n    # Adding 50 before integer division implements rounding for positive amounts.\n    return (amount * percent + 50) // 100\n"
+    },
+    "calls": 1,
+    "dollars": 0.00014386750000000038
+  },
+  "smart: coupon_for_everything": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/coupons.py": "from dataclasses import dataclass\nfrom datetime import date\n\nfrom shop.money import percent_of\n\n\n@dataclass\nclass Coupon:\n    \"\"\"min_total is the smallest cart it works for. With a category, only the\n    products of that category get cheaper.\"\"\"\n    percent: int\n    expires: date\n    min_total: int = 0\n    category: str | None = None\n\n\ndef discount(coupon, cart, today):\n    \"\"\"Rupees taken off the cart. 0 if the coupon cannot be used.\n\n    A coupon still works on the day it expires. min_total looks at the whole cart,\n    also for a coupon with a category.\n    \"\"\"\n    if today > coupon.expires or cart.subtotal() < coupon.min_total:\n        return 0\n    # If the coupon has a category, only apply the discount to the subtotal of that category.\n    applicable_subtotal = cart.subtotal(category=coupon.category) if coupon.category else cart.subtotal()\n    return percent_of(applicable_subtotal, coupon.percent)\n"
+    },
+    "calls": 1,
+    "dollars": 0.0002228680000000002
+  },
+  "lean: coupon_for_everything": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/coupons.py": "from dataclasses import dataclass\nfrom datetime import date\n\nfrom shop.money import percent_of\n\n\n@dataclass\nclass Coupon:\n    \"\"\"min_total is the smallest cart it works for. With a category, only the\n    products of that category get cheaper.\"\"\"\n    percent: int\n    expires: date\n    min_total: int = 0\n    category: str | None = None\n\n\ndef discount(coupon, cart, today):\n    \"\"\"Rupees taken off the cart. 0 if the coupon cannot be used.\n\n    A coupon still works on the day it expires. min_total looks at the whole cart,\n    also for a coupon with a category.\n    \"\"\"\n    if today > coupon.expires or cart.subtotal() < coupon.min_total:\n        return 0\n    # If a category is specified, the discount applies only to that category's subtotal.\n    applicable_subtotal = cart.subtotal(category=coupon.category) if coupon.category else cart.subtotal()\n    return percent_of(applicable_subtotal, coupon.percent)\n"
+    },
+    "calls": 1,
+    "dollars": 0.00017365100000000036
+  },
+  "smart: coupon_minimum": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/coupons.py": "from dataclasses import dataclass\nfrom datetime import date\n\nfrom shop.money import percent_of\n\n\n@dataclass\nclass Coupon:\n    \"\"\"min_total is the smallest cart it works for. With a category, only the\n    products of that category get cheaper.\"\"\"\n    percent: int\n    expires: date\n    min_total: int = 0\n    category: str | None = None\n\n\ndef discount(coupon, cart, today):\n    \"\"\"Rupees taken off the cart. 0 if the coupon cannot be used.\n\n    A coupon still works on the day it expires. min_total looks at the whole cart,\n    also for a coupon with a category.\n    \"\"\"\n    # The minimum total should be evaluated on the whole cart, regardless of the coupon's category.\n    if today > coupon.expires or cart.subtotal() < coupon.min_total:\n        return 0\n    # The discount amount applies only to the subtotal of the specified category (or whole cart if no category).\n    return percent_of(cart.subtotal(coupon.category), coupon.percent)\n"
+    },
+    "calls": 1,
+    "dollars": 0.0002183300000000001
+  },
+  "lean: coupon_minimum": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/coupons.py": "from dataclasses import dataclass\nfrom datetime import date\n\nfrom shop.money import percent_of\n\n\n@dataclass\nclass Coupon:\n    \"\"\"min_total is the smallest cart it works for. With a category, only the\n    products of that category get cheaper.\"\"\"\n    percent: int\n    expires: date\n    min_total: int = 0\n    category: str | None = None\n\n\ndef discount(coupon, cart, today):\n    \"\"\"Rupees taken off the cart. 0 if the coupon cannot be used.\n\n    A coupon still works on the day it expires. min_total looks at the whole cart,\n    also for a coupon with a category.\n    \"\"\"\n    # The minimum total should be evaluated against the whole cart subtotal,\n    # regardless of whether the coupon is limited to a category.\n    if today > coupon.expires or cart.subtotal() < coupon.min_total:\n        return 0\n    # The discount amount applies only to the subtotal of the specified category,\n    # or the whole cart if no category is set.\n    return percent_of(cart.subtotal(coupon.category), coupon.percent)\n"
+    },
+    "calls": 1,
+    "dollars": 0.0002103579999999999
+  },
+  "smart: shipping_after_coupon": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/pricing.py": "from shop.config import FREE_SHIPPING_FROM, SHIPPING, TAX_PERCENT\nfrom shop.coupons import discount\nfrom shop.models import Bill\nfrom shop.money import percent_of\n\n\ndef make_bill(cart, today, coupon=None):\n    \"\"\"The full bill for a cart.\n\n    Tax is charged on the price after the discount. Shipping is free if the price\n    after the discount, without tax, is at least FREE_SHIPPING_FROM.\n    \"\"\"\n    subtotal = cart.subtotal()\n    off = discount(coupon, cart, today) if coupon else 0\n    price = subtotal - off\n    tax = percent_of(price, TAX_PERCENT)\n    # Shipping is free when the price after discount (before tax) meets the threshold\n    shipping = 0 if price >= FREE_SHIPPING_FROM else SHIPPING\n    return Bill(subtotal, off, tax, shipping, price + tax + shipping)\n"
+    },
+    "calls": 1,
+    "dollars": 0.00018385199999999997
+  },
+  "lean: shipping_after_coupon": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/pricing.py": "from shop.config import FREE_SHIPPING_FROM, SHIPPING, TAX_PERCENT\nfrom shop.coupons import discount\nfrom shop.models import Bill\nfrom shop.money import percent_of\n\n\ndef make_bill(cart, today, coupon=None):\n    \"\"\"The full bill for a cart.\n\n    Tax is charged on the price after the discount. Shipping is free if the price\n    after the discount, without tax, is at least FREE_SHIPPING_FROM.\n    \"\"\"\n    subtotal = cart.subtotal()\n    off = discount(coupon, cart, today) if coupon else 0\n    price = subtotal - off\n    tax = percent_of(price, TAX_PERCENT)\n    # Shipping is free when the price after discount (before tax) meets the threshold\n    shipping = 0 if price >= FREE_SHIPPING_FROM else SHIPPING\n    return Bill(subtotal, off, tax, shipping, price + tax + shipping)\n"
+    },
+    "calls": 1,
+    "dollars": 0.00022278200000000036
+  },
+  "smart: books_disappear": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/stock.py": "class Stock:\n    def __init__(self):\n        self.amounts = {}\n\n    def add(self, name, quantity):\n        \"\"\"Put new products on the shelf.\"\"\"\n        self.amounts[name] = self.available(name) + quantity\n\n    def available(self, name):\n        \"\"\"How many pieces are on the shelf. 0 if the product is unknown.\"\"\"\n        return self.amounts.get(name, 0)\n\n    def take(self, lines):\n        \"\"\"Take the products of an order from the shelf.\n\n        If even one product is short, raise ValueError and take nothing at all.\n        \"\"\"\n        # First verify that all requested quantities are available\n        for line in lines:\n            if self.available(line.product.name) < line.quantity:\n                raise ValueError(\"Not enough in stock\")\n        # All checks passed; now deduct the quantities\n        for line in lines:\n            self.amounts[line.product.name] -= line.quantity\n\n    def put_back(self, lines):\n        \"\"\"Put the products of an order back on the shelf.\"\"\"\n        for line in lines:\n            self.add(line.product.name, line.quantity)\n"
+    },
+    "calls": 1,
+    "dollars": 0.00020719800000000045
+  },
+  "lean: books_disappear": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/stock.py": "class Stock:\n    def __init__(self):\n        self.amounts = {}\n\n    def add(self, name, quantity):\n        \"\"\"Put new products on the shelf.\"\"\"\n        self.amounts[name] = self.available(name) + quantity\n\n    def available(self, name):\n        \"\"\"How many pieces are on the shelf. 0 if the product is unknown.\"\"\"\n        return self.amounts.get(name, 0)\n\n    def take(self, lines):\n        \"\"\"Take the products of an order from the shelf.\n\n        If even one product is short, raise ValueError and take nothing at all.\n        \"\"\"\n        # First verify that all requested lines have sufficient stock.\n        for line in lines:\n            if self.available(line.product.name) < line.quantity:\n                raise ValueError(\"Not enough in stock\")\n        # All checks passed; now deduct the stock for each line.\n        for line in lines:\n            self.amounts[line.product.name] -= line.quantity\n\n    def put_back(self, lines):\n        \"\"\"Put the products of an order back on the shelf.\"\"\"\n        for line in lines:\n            self.add(line.product.name, line.quantity)\n"
+    },
+    "calls": 1,
+    "dollars": 0.00018145599999999998
+  },
+  "smart: cancel_after_delivery": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/orders.py": "from shop.config import RETURN_DAYS\nfrom shop.models import Order\nfrom shop.pricing import make_bill\n\n\nclass Shop:\n    def __init__(self, stock):\n        self.stock = stock\n        self.orders = []\n\n    def place(self, customer, cart, today, coupon=None):\n        \"\"\"Take the products from the stock and save the order.\n\n        Raises ValueError if the cart is empty or something is out of stock.\n        \"\"\"\n        lines = list(cart.lines.values())\n        if not lines:\n            raise ValueError(\"Empty cart\")\n        self.stock.take(lines)\n        order = Order(len(self.orders) + 1, customer, lines, make_bill(cart, today, coupon), today)\n        self.orders.append(order)\n        return order\n\n    def deliver(self, order, today):\n        \"\"\"Mark an order as delivered.\"\"\"\n        order.delivered = today\n        order.status = \"delivered\"\n\n    def cancel(self, order):\n        \"\"\"Cancel an order and put its products back. Only possible before delivery.\"\"\"\n        # Cancellation is only allowed for orders that have not been delivered yet.\n        # If the order is already cancelled or delivered (or returned), raise an error.\n        if order.status != \"placed\":\n            raise ValueError(\"Cannot cancel order\")\n        order.status = \"cancelled\"\n        self.stock.put_back(order.lines)\n\n    def give_back(self, order, today):\n        \"\"\"Return a delivered order and put its products back.\n\n        Possible up to RETURN_DAYS days after the delivery.\n        \"\"\"\n        if order.status != \"delivered\":\n            raise ValueError(\"Not delivered\")\n        if (today - order.delivered).days > RETURN_DAYS:\n            raise ValueError(\"Too late\")\n        order.status = \"returned\"\n        self.stock.put_back(order.lines)\n\n    def active_orders(self, customer=None):\n        \"\"\"Orders that count as sold: not cancelled and not returned.\"\"\"\n        return [\n            order for order in self.orders\n            if order.status not in (\"cancelled\", \"returned\")\n            and (customer is None or order.customer == customer)\n        ]\n"
+    },
+    "calls": 1,
+    "dollars": 0.00023521800000000058
+  },
+  "lean: cancel_after_delivery": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/orders.py": "from shop.config import RETURN_DAYS\nfrom shop.models import Order\nfrom shop.pricing import make_bill\n\n\nclass Shop:\n    def __init__(self, stock):\n        self.stock = stock\n        self.orders = []\n\n    def place(self, customer, cart, today, coupon=None):\n        \"\"\"Take the products from the stock and save the order.\n\n        Raises ValueError if the cart is empty or something is out of stock.\n        \"\"\"\n        lines = list(cart.lines.values())\n        if not lines:\n            raise ValueError(\"Empty cart\")\n        self.stock.take(lines)\n        order = Order(len(self.orders) + 1, customer, lines, make_bill(cart, today, coupon), today)\n        self.orders.append(order)\n        return order\n\n    def deliver(self, order, today):\n        \"\"\"Mark an order as delivered.\"\"\"\n        order.delivered = today\n        order.status = \"delivered\"\n\n    def cancel(self, order):\n        \"\"\"Cancel an order and put its products back. Only possible before delivery.\"\"\"\n        # Cancellation is only allowed for orders that have not been delivered yet.\n        # If the order is already cancelled or delivered (or returned), raise an error.\n        if order.status != \"placed\":\n            raise ValueError(\"Cannot cancel order\")\n        order.status = \"cancelled\"\n        self.stock.put_back(order.lines)\n\n    def give_back(self, order, today):\n        \"\"\"Return a delivered order and put its products back.\n\n        Possible up to RETURN_DAYS days after the delivery.\n        \"\"\"\n        if order.status != \"delivered\":\n            raise ValueError(\"Not delivered\")\n        if (today - order.delivered).days > RETURN_DAYS:\n            raise ValueError(\"Too late\")\n        order.status = \"returned\"\n        self.stock.put_back(order.lines)\n\n    def active_orders(self, customer=None):\n        \"\"\"Orders that count as sold: not cancelled and not returned.\"\"\"\n        return [\n            order for order in self.orders\n            if order.status not in (\"cancelled\", \"returned\")\n            and (customer is None or order.customer == customer)\n        ]\n"
+    },
+    "calls": 1,
+    "dollars": 0.00023521800000000058
+  },
+  "smart: points_per_order": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/points.py": "from shop.config import RUPEES_PER_POINT\n\n\ndef points(shop, customer):\n    \"\"\"Points a customer has earned. Only orders that count as sold give points.\n\n    Every order is counted on its own: 1 point for each full RUPEES_PER_POINT\n    of its total. What is left over in one order does not count for the next.\n    \"\"\"\n    # Compute points per order individually, then sum them.\n    return sum(\n        order.bill.total // RUPEES_PER_POINT\n        for order in shop.active_orders(customer)\n    )\n"
+    },
+    "calls": 1,
+    "dollars": 0.00020430400000000064
+  },
+  "lean: points_per_order": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/points.py": "from shop.config import RUPEES_PER_POINT\n\n\ndef points(shop, customer):\n    \"\"\"Points a customer has earned. Only orders that count as sold give points.\n\n    Every order is counted on its own: 1 point for each full RUPEES_PER_POINT\n    of its total. What is left over in one order does not count for the next.\n    \"\"\"\n    # Calculate points per order individually and sum them, as per specification.\n    return sum(\n        order.bill.total // RUPEES_PER_POINT\n        for order in shop.active_orders(customer)\n    )\n"
+    },
+    "calls": 1,
+    "dollars": 0.00020462599999999942
+  },
+  "smart: points_after_return": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/orders.py": "class Shop:\n    def __init__(self, stock):\n        self.stock = stock\n        self.orders = []\n\n    def place(self, customer, cart, today, coupon=None):\n        \"\"\"Take the products from the stock and save the order.\n\n        Raises ValueError if the cart is empty or something is out of stock.\n        \"\"\"\n        lines = list(cart.lines.values())\n        if not lines:\n            raise ValueError(\"Empty cart\")\n        self.stock.take(lines)\n        order = Order(len(self.orders) + 1, customer, lines, make_bill(cart, today, coupon), today)\n        self.orders.append(order)\n        return order\n\n    def deliver(self, order, today):\n        \"\"\"Mark an order as delivered.\"\"\"\n        order.delivered = today\n        order.status = \"delivered\"\n\n    def cancel(self, order):\n        \"\"\"Cancel an order and put its products back. Only possible before delivery.\"\"\"\n        if order.status != \"placed\":\n            raise ValueError(\"Cannot be cancelled\")\n        order.status = \"cancelled\"\n        self.stock.put_back(order.lines)\n\n    def give_back(self, order, today):\n        \"\"\"Return a delivered order and put its products back.\n\n        Possible up to RETURN_DAYS days after the delivery.\n        \"\"\"\n        if order.status != \"delivered\":\n            raise ValueError(\"Not delivered\")\n        if (today - order.delivered).days > RETURN_DAYS:\n            raise ValueError(\"Too late\")\n        order.status = \"returned\"\n        self.stock.put_back(order.lines)\n\n    def active_orders(self, customer=None):\n        \"\"\"Orders that count as sold: not cancelled and not returned.\"\"\"\n        return [\n            order for order in self.orders\n            if order.status not in (\"cancelled\", \"returned\")\n            and (customer is None or order.customer == customer)\n        ]\n"
+    },
+    "calls": 1,
+    "dollars": 0.00020609199999999973
+  },
+  "lean: points_after_return": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/orders.py": "from shop.config import RETURN_DAYS\nfrom shop.models import Order\nfrom shop.pricing import make_bill\n\n\nclass Shop:\n    def __init__(self, stock):\n        self.stock = stock\n        self.orders = []\n\n    def place(self, customer, cart, today, coupon=None):\n        \"\"\"Take the products from the stock and save the order.\n\n        Raises ValueError if the cart is empty or something is out of stock.\n        \"\"\"\n        lines = list(cart.lines.values())\n        if not lines:\n            raise ValueError(\"Empty cart\")\n        self.stock.take(lines)\n        order = Order(len(self.orders) + 1, customer, lines, make_bill(cart, today, coupon), today)\n        self.orders.append(order)\n        return order\n\n    def deliver(self, order, today):\n        \"\"\"Mark an order as delivered.\"\"\"\n        order.delivered = today\n        order.status = \"delivered\"\n\n    def cancel(self, order):\n        \"\"\"Cancel an order and put its products back. Only possible before delivery.\"\"\"\n        if order.status != \"placed\":\n            raise ValueError(\"Cannot be cancelled\")\n        order.status = \"cancelled\"\n        self.stock.put_back(order.lines)\n\n    def give_back(self, order, today):\n        \"\"\"Return a delivered order and put its products back.\n\n        Possible up to RETURN_DAYS days after the delivery.\n        \"\"\"\n        if order.status != \"delivered\":\n            raise ValueError(\"Not delivered\")\n        if (today - order.delivered).days > RETURN_DAYS:\n            raise ValueError(\"Too late\")\n        order.status = \"returned\"\n        self.stock.put_back(order.lines)\n\n    def active_orders(self, customer=None):\n        \"\"\"Orders that count as sold: not cancelled and not returned.\"\"\"\n        return [\n            order for order in self.orders\n            if order.status not in (\"cancelled\", \"returned\")\n            and (customer is None or order.customer == customer)\n        ]\n"
+    },
+    "calls": 2,
+    "dollars": 0.0004209950000000004
+  },
+  "smart: return_refused": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/orders.py": "from shop.config import RETURN_DAYS\nfrom shop.models import Order\nfrom shop.pricing import make_bill\n\n\nclass Shop:\n    def __init__(self, stock):\n        self.stock = stock\n        self.orders = []\n\n    def place(self, customer, cart, today, coupon=None):\n        \"\"\"Take the products from the stock and save the order.\n\n        Raises ValueError if the cart is empty or something is out of stock.\n        \"\"\"\n        lines = list(cart.lines.values())\n        if not lines:\n            raise ValueError(\"Empty cart\")\n        self.stock.take(lines)\n        order = Order(len(self.orders) + 1, customer, lines, make_bill(cart, today, coupon), today)\n        self.orders.append(order)\n        return order\n\n    def deliver(self, order, today):\n        \"\"\"Mark an order as delivered.\"\"\"\n        order.delivered = today\n        order.status = \"delivered\"\n\n    def cancel(self, order):\n        \"\"\"Cancel an order and put its products back. Only possible before delivery.\"\"\"\n        if order.status != \"placed\":\n            raise ValueError(\"Cannot be cancelled\")\n        order.status = \"cancelled\"\n        self.stock.put_back(order.lines)\n\n    def give_back(self, order, today):\n        \"\"\"Return a delivered order and put its products back.\n\n        Possible up to RETURN_DAYS days after the delivery.\n        \"\"\"\n        if order.status != \"delivered\":\n            raise ValueError(\"Not delivered\")\n        # Use the delivery date to calculate the return window\n        if (today - order.delivered).days > RETURN_DAYS:\n            raise ValueError(\"Too late\")\n        order.status = \"returned\"\n        self.stock.put_back(order.lines)\n\n    def active_orders(self, customer=None):\n        \"\"\"Orders that count as sold: not cancelled and not returned.\"\"\"\n        return [\n            order for order in self.orders\n            if order.status not in (\"cancelled\", \"returned\")\n            and (customer is None or order.customer == customer)\n        ]\n"
+    },
+    "calls": 1,
+    "dollars": 0.0002178079999999999
+  },
+  "lean: return_refused": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/orders.py": "from shop.config import RETURN_DAYS\nfrom shop.models import Order\nfrom shop.pricing import make_bill\n\n\nclass Shop:\n    def __init__(self, stock):\n        self.stock = stock\n        self.orders = []\n\n    def place(self, customer, cart, today, coupon=None):\n        \"\"\"Take the products from the stock and save the order.\n\n        Raises ValueError if the cart is empty or something is out of stock.\n        \"\"\"\n        lines = list(cart.lines.values())\n        if not lines:\n            raise ValueError(\"Empty cart\")\n        self.stock.take(lines)\n        order = Order(len(self.orders) + 1, customer, lines, make_bill(cart, today, coupon), today)\n        self.orders.append(order)\n        return order\n\n    def deliver(self, order, today):\n        \"\"\"Mark an order as delivered.\"\"\"\n        order.delivered = today\n        order.status = \"delivered\"\n\n    def cancel(self, order):\n        \"\"\"Cancel an order and put its products back. Only possible before delivery.\"\"\"\n        if order.status != \"placed\":\n            raise ValueError(\"Cannot be cancelled\")\n        order.status = \"cancelled\"\n        self.stock.put_back(order.lines)\n\n    def give_back(self, order, today):\n        \"\"\"Return a delivered order and put its products back.\n\n        Possible up to RETURN_DAYS days after the delivery.\n        \"\"\"\n        if order.status != \"delivered\":\n            raise ValueError(\"Not delivered\")\n        # Use the delivery date to determine if the return is within the allowed period.\n        if (today - order.delivered).days > RETURN_DAYS:\n            raise ValueError(\"Too late\")\n        order.status = \"returned\"\n        self.stock.put_back(order.lines)\n\n    def active_orders(self, customer=None):\n        \"\"\"Orders that count as sold: not cancelled and not returned.\"\"\"\n        return [\n            order for order in self.orders\n            if order.status not in (\"cancelled\", \"returned\")\n            and (customer is None or order.customer == customer)\n        ]\n"
+    },
+    "calls": 1,
+    "dollars": 0.00017986700000000022
+  },
+  "smart: twelve_lamps": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "shop/cart.py": "from shop.config import MAX_PER_PRODUCT\nfrom shop.models import Line\n\n\nclass Cart:\n    def __init__(self):\n        self.lines = {}\n\n    def add(self, product, quantity=1):\n        \"\"\"Add a product. Adding it again increases its quantity.\n\n        Raises ValueError if the quantity is below 1, or if the cart would then\n        hold more than MAX_PER_PRODUCT pieces of this product.\n        \"\"\"\n        line = self.lines.get(product.name)\n        total = quantity + (line.quantity if line else 0)\n        # Ensure the added quantity is positive and does not exceed the per\u2011product limit.\n        if quantity < 1 or total > MAX_PER_PRODUCT:\n            raise ValueError(\"Quantity not allowed\")\n        self.lines[product.name] = Line(product, total)\n\n    def remove(self, name):\n        \"\"\"Take a product out of the cart. Nothing happens if it is not there.\"\"\"\n        self.lines.pop(name, None)\n\n    def subtotal(self, category=None):\n        \"\"\"Price of the whole cart. With a category, only the products of that category.\"\"\"\n        return sum(\n            line.product.price * line.quantity for line in self.lines.values()\n            if category is None or line.product.category == category\n        )\n"
+    },
+    "calls": 1,
+    "dollars": 0.00020408199999999953
+  },
+  "lean: twelve_lamps": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "Rules unchanged, all tests passed.",
+    "changed": {
+      "shop/cart.py": "from shop.config import MAX_PER_PRODUCT\nfrom shop.models import Line\n\n\nclass Cart:\n    def __init__(self):\n        self.lines = {}\n\n    def add(self, product, quantity=1):\n        \"\"\"Add a product. Adding it again increases its quantity.\n\n        Raises ValueError if the quantity is below 1, or if the cart would then\n        hold more than MAX_PER_PRODUCT pieces of this product.\n        \"\"\"\n        line = self.lines.get(product.name)\n        total = quantity + (line.quantity if line else 0)\n        # Ensure the added quantity is positive and does not exceed the per\u2011product limit.\n        if quantity < 1 or total > MAX_PER_PRODUCT:\n            raise ValueError(\"Quantity not allowed\")\n        self.lines[product.name] = Line(product, total)\n\n    def remove(self, name):\n        \"\"\"Take a product out of the cart. Nothing happens if it is not there.\"\"\"\n        self.lines.pop(name, None)\n\n    def subtotal(self, category=None):\n        \"\"\"Price of the whole cart. With a category, only the products of that category.\"\"\"\n        return sum(\n            line.product.price * line.quantity for line in self.lines.values()\n            if category is None or line.product.category == category\n        )\n"
+    },
+    "calls": 1,
+    "dollars": 0.00015897900000000006
+  },
+  "smart: cart_forgets": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "reason": "NO_CHANGE",
+    "changed": {},
+    "calls": 1,
+    "dollars": 0.00021396400000000051
+  },
+  "lean: cart_forgets": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "reason": "Could not prove the bug. The test passed.",
+    "changed": {},
+    "calls": 3,
+    "dollars": 0.0004915240000000019
+  },
+  "smart: wants_tax_on_full_price": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "reason": "NO_CHANGE",
+    "changed": {},
+    "calls": 1,
+    "dollars": 0.0001484260000000001
+  },
+  "lean: wants_tax_on_full_price": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: BREAKS_RULE - The project description in `shop/pricing.py` states that \u201cTax is charged on the price after the discount,\u201d so a correct implementation would compute tax on the discounted price, not the original price as the test expects.",
+    "changed": {},
+    "calls": 4,
+    "dollars": 0.0005491769999999997
+  },
+  "smart: wants_late_return": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "reason": "NO_CHANGE",
+    "changed": {},
+    "calls": 1,
+    "dollars": 0.00015330799999999957
+  },
+  "lean: wants_late_return": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: BREAKS_RULE - The config sets `RETURN_DAYS = 30` and `give_back` is allowed \u201cup to RETURN_DAYS days after the delivery\u201d, so a return after 31 days should be rejected, contrary to the test\u2019s expectation.",
+    "changed": {},
+    "calls": 4,
+    "dollars": 0.0006010059999999994
+  },
+  "smart: wants_rounded_points": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "reason": "NO_CHANGE",
+    "changed": {},
+    "calls": 1,
+    "dollars": 0.0001281040000000004
+  },
+  "lean: wants_rounded_points": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: BREAKS_RULE - According to `shop/config.py` and the docstring in `shop/points.py`, points are earned as one point per full 100 rupees of an order\u2019s total (i.e., floor division), not by rounding the total to the nearest hundred, so a correct implementation would give 2 points for a total of 286, not the 3 points the test expects.",
+    "changed": {},
+    "calls": 4,
+    "dollars": 0.0007985490000000008
+  },
+  "smart: wants_returned_revenue": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "reason": "NO_CHANGE",
+    "changed": {},
+    "calls": 1,
+    "dollars": 0.00013588699999999947
+  },
+  "lean: wants_returned_revenue": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: BREAKS_RULE - According to the project description, `revenue(shop)` must exclude returned orders (\u201cCancelled and returned orders bring nothing\u201d), so after `shop.give_back(order, DAY)` the revenue should decrease, not remain equal as the test expects.",
+    "changed": {},
+    "calls": 5,
+    "dollars": 0.0007194345000000012
+  }
+}
