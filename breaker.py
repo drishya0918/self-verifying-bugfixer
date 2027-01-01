@@ -17,9 +17,16 @@ def failed_names(details):
 
 
 def break_fix(old_code, new_code, report):
-    tests = ask(BREAKER, f"Bug report:\n{report}\n\nFixed code:\n{new_code}")
+    task = f"Bug report:\n{report}\n\nFixed code:\n{new_code}"
+    tests = ask(BREAKER, task)
     print("\n--- BREAKER'S TESTS ---\n" + tests)
     result, details = run_test(new_code, tests)
+
+    if result == "error":
+        print("\nThe Breaker's tests crashed. Asking for new ones.")
+        tests = ask(BREAKER, f"{task}\n\nYour last tests crashed. Write them again.\nError:\n{details[-800:]}")
+        print("\n--- BREAKER'S NEW TESTS ---\n" + tests)
+        result, details = run_test(new_code, tests)
 
     broke = set()
     if result == "failed":
