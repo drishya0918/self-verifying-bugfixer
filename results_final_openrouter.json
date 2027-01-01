@@ -1,0 +1,122 @@
+{
+  "single: truncate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def truncate(text, limit):\n    \"\"\"Shorten text to at most limit characters. Text that is cut ends with '...'.\"\"\"\n    ellipsis = \"...\"\n    if len(text) > limit:\n        if limit > len(ellipsis):\n            return text[:limit - len(ellipsis)] + ellipsis\n        else:\n            return ellipsis[:limit]\n    return text"
+  },
+  "team: truncate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def truncate(text, limit):\n    \"\"\"Shorten text to at most limit characters. Text that is cut ends with '...'.\"\"\"\n    if len(text) > limit:\n        if limit <= 3:\n            return \"...\"[:limit]\n        return text[:limit - 3] + \"...\"\n    return text"
+  },
+  "single: rotate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def rotate(items, k):\n    \"\"\"Move the last item to the front, k times. k can be bigger than the list.\"\"\"\n    n = len(items)\n    if n == 0:\n        return items\n    k = k % n\n    return items[-k:] + items[:-k]"
+  },
+  "team: rotate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def rotate(items, k):\n    \"\"\"Move the last item to the front, k times. k can be bigger than the list.\"\"\"\n    if not items:\n        return items\n    k %= len(items)\n    return items[-k:] + items[:-k]"
+  },
+  "single: format_price": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def format_price(cents):\n    \"\"\"Turn a number of cents into a price like '$12.34'.\"\"\"\n    return f\"${cents // 100}.{cents % 100:02d}\""
+  },
+  "team: format_price": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def format_price(cents):\n    \"\"\"Turn a number of cents into a price like '$12.34'.\"\"\"\n    return f\"${cents // 100}.{cents % 100:02d}\""
+  },
+  "single: top_student": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def top_student(scores):\n    \"\"\"Return the name with the highest score. On a tie, the name first in the alphabet wins.\"\"\"\n    max_score = max(scores.values())\n    candidates = [name for name, score in scores.items() if score == max_score]\n    return min(candidates)"
+  },
+  "team: top_student": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "fix": null
+  },
+  "single: minutes_between": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def minutes_between(start, end):\n    \"\"\"Minutes from start to end on a 24-hour clock. The end can be after midnight.\"\"\"\n    h1, m1 = start.split(\":\")\n    h2, m2 = end.split(\":\")\n    diff = (int(h2) * 60 + int(m2)) - (int(h1) * 60 + int(m1))\n    if diff < 0:\n        diff += 24 * 60\n    return diff"
+  },
+  "team: minutes_between": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def minutes_between(start, end):\n    \"\"\"Minutes from start to end on a 24-hour clock. The end can be after midnight.\"\"\"\n    h1, m1 = start.split(\":\")\n    h2, m2 = end.split(\":\")\n    start_minutes = int(h1) * 60 + int(m1)\n    end_minutes = int(h2) * 60 + int(m2)\n    diff = end_minutes - start_minutes\n    if diff < 0:\n        diff += 24 * 60\n    return diff"
+  },
+  "single: flatten": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def flatten(items):\n    \"\"\"Turn nested lists into one flat list. Text stays in one piece.\"\"\"\n    result = []\n    for item in items:\n        if isinstance(item, list):\n            result.extend(flatten(item))\n        else:\n            result.append(item)\n    return result"
+  },
+  "team: flatten": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def flatten(items):\n    \"\"\"Turn nested lists into one flat list. Text stays in one piece.\"\"\"\n    result = []\n    for item in items:\n        if isinstance(item, list):\n            result.extend(flatten(item))\n        else:\n            result.append(item)\n    return result"
+  },
+  "single: is_prime": {
+    "grade": "needless change",
+    "decision": "ACCEPT",
+    "fix": "def is_prime(n):\n    \"\"\"Return True if n is a prime number.\"\"\"\n    if n <= 1:\n        return False\n    return all(n % d for d in range(2, int(n ** 0.5) + 1))"
+  },
+  "team: is_prime": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  },
+  "single: reverse_words": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null
+  },
+  "team: reverse_words": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  },
+  "single: clamp": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null
+  },
+  "team: clamp": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  },
+  "single: apply_discount": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "fix": "def apply_discount(price, percent):\n    \"\"\"Take a percentage off the price. The discount is never more than 100 percent.\"\"\"\n    return price * (100 - min(percent, 100)) / 100"
+  },
+  "team: apply_discount": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  },
+  "single: sort_names": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "fix": "def sort_names(names):\n    \"\"\"Sort names from A to Z. Capital and small letters are treated the same.\"\"\"\n    return sorted(names)"
+  },
+  "team: sort_names": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  },
+  "single: average_score": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "fix": "def average_score(scores):\n    \"\"\"Return the average score. With three or more scores, the lowest one is dropped.\"\"\"\n    if len(scores) > 3:\n        scores = sorted(scores)[1:]\n    return sum(scores) / len(scores)"
+  },
+  "team: average_score": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  }
+}
