@@ -1,0 +1,82 @@
+{
+  "single: last_items": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def last_items(items, n):\n    \"\"\"Return the last n items. If n is bigger than the list, return the whole list.\"\"\"\n    if n <= 0:\n        return []\n    return items[-n:]"
+  },
+  "team: last_items": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def last_items(items, n):\n    \"\"\"Return the last n items. If n is bigger than the list, return the whole list.\"\"\"\n    if n <= 0:\n        return []\n    return items[-n:]"
+  },
+  "single: split_bill": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def split_bill(cents, people):\n    \"\"\"Split a bill as equally as possible, with the bigger shares first.\"\"\"\n    base = cents // people\n    remainder = cents % people\n    return [base + 1] * remainder + [base] * (people - remainder)"
+  },
+  "team: split_bill": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def split_bill(cents, people):\n    \"\"\"Split a bill as equally as possible, with the bigger shares first.\"\"\"\n    base = cents // people\n    remainder = cents % people\n    return [base + 1] * remainder + [base] * (people - remainder)"
+  },
+  "single: is_newer": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "from itertools import zip_longest\n\ndef is_newer(a, b):\n    \"\"\"Return True if version a is newer than version b, for versions like '1.2' or '1.2.1'.\"\"\"\n    a_parts = [int(p) for p in a.split('.')]\n    b_parts = [int(p) for p in b.split('.')]\n    for ap, bp in zip_longest(a_parts, b_parts, fillvalue=0):\n        if ap != bp:\n            return ap > bp\n    return False"
+  },
+  "team: is_newer": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "```python\ndef is_newer(a, b):\n    \"\"\"Return True if version a is newer than version b, for versions like '1.2' or '1.2.1'.\"\"\"\n    def to_parts(v):\n        # Treat empty string as version \"0\"\n        if v == \"\":\n            return [0]\n        parts = v.split('.')\n        result = []\n        for p in parts:\n            if p == \"\":\n                raise ValueError(\"empty version component\")\n            i = int(p)\n            if i < 0:\n                raise ValueError(\"negative version component\")\n            result.append(i)\n        return result\n\n    a_parts = to_parts(a)\n    b_parts = to_parts(b)\n\n    # Pad the shorter list with zeros for proper lexicographic comparison\n    max_len = max(len(a_parts), len(b_parts))\n    a_parts += [0] * (max_len - len(a_parts))\n    b_parts += [0] * (max_len - len(b_parts))\n    return a_parts > b_parts\n```"
+  },
+  "single: caesar": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def caesar(text, shift):\n    \"\"\"Shift each letter, going back to the start after z. Keep everything else unchanged.\"\"\"\n    result = \"\"\n    for c in text:\n        if \"a\" <= c <= \"z\":\n            result += chr((ord(c) - ord(\"a\") + shift) % 26 + ord(\"a\"))\n        elif \"A\" <= c <= \"Z\":\n            result += chr((ord(c) - ord(\"A\") + shift) % 26 + ord(\"A\"))\n        else:\n            result += c\n    return result"
+  },
+  "team: caesar": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def caesar(text, shift):\n    \"\"\"Shift each letter, going back to the start after z. Keep everything else unchanged.\"\"\"\n    result = \"\"\n    for c in text:\n        if \"a\" <= c <= \"z\":\n            result += chr((ord(c) - ord(\"a\") + shift) % 26 + ord(\"a\"))\n        elif \"A\" <= c <= \"Z\":\n            result += chr((ord(c) - ord(\"A\") + shift) % 26 + ord(\"A\"))\n        else:\n            result += c\n    return result"
+  },
+  "single: to_minutes": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def to_minutes(text):\n    \"\"\"Convert text like '2h', '45m' or '1h30m' to minutes.\"\"\"\n    if \"h\" in text:\n        parts = text.split(\"h\")\n        hours = int(parts[0]) if parts[0] else 0\n        minutes_part = parts[1] if len(parts) > 1 else \"\"\n        minutes = int(minutes_part.replace(\"m\", \"\")) if minutes_part else 0\n        return hours * 60 + minutes\n    else:\n        # Only minutes provided\n        return int(text.replace(\"m\", \"\"))"
+  },
+  "team: to_minutes": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "```python\ndef to_minutes(text):\n    \"\"\"Convert text like '2h', '45m' or '1h30m' to minutes.\"\"\"\n    if \"h\" in text:\n        hours_part, minutes_part = text.split(\"h\", 1)\n        hours = int(hours_part) if hours_part else 0\n    else:\n        hours = 0\n        minutes_part = text\n    minutes = int(minutes_part.replace(\"m\", \"\")) if minutes_part else 0\n    return hours * 60 + minutes\n```"
+  },
+  "single: merge_ranges": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def merge_ranges(ranges):\n    \"\"\"Join ranges that overlap or touch, and return them in order.\"\"\"\n    merged = []\n    for start, end in sorted(ranges):\n        if merged and start <= merged[-1][1]:\n            merged[-1][1] = max(merged[-1][1], end)\n        else:\n            merged.append([start, end])\n    return merged"
+  },
+  "team: merge_ranges": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def merge_ranges(rays):\n    \"\"\"Join ranges that overlap or touch, and return them in order.\"\"\"\n    merged = []\n    for start, end in sorted(rays):\n        if merged and start <= merged[-1][1]:\n            merged[-1][1] = max(merged[-1][1], end)\n        else:\n            merged.append([start, end])\n    return merged"
+  },
+  "single: median_no_bug": {
+    "grade": "needless change",
+    "decision": "ACCEPT",
+    "fix": "def median(numbers):\n    \"\"\"Return the middle value. For an even count, return the average of the two middle values.\"\"\"\n    s = sorted(numbers)\n    half = len(s) // 2\n    return s[half] if len(s) % 2 else (s[half - 1] + s[half]) / 2.0"
+  },
+  "team: median_no_bug": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  },
+  "single: count_words_no_bug": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "fix": "def count_words(text):\n    \"\"\"Count the words. Several spaces in a row count as one space.\"\"\"\n    return len(text.split(' '))"
+  },
+  "team: count_words_no_bug": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null
+  }
+}

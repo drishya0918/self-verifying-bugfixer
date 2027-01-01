@@ -13,3 +13,18 @@
   the fix broke something and is rejected without asking the Judge.
 - My exam counted a harmless change (5 to 5.0) as a false fix. Added a separate
   "needless change" mark, which removed the single AI's only false fix.
+
+- Hard exam, run 1: single AI and team tied (6 correct fixes, 1 false fix each).
+  Both believed a wrong bug report (count_words).
+- The Coder rewrote the function's description to match the wrong report, which
+  then fooled the Breaker as well.
+  Solution: a fix that changes the description is rejected.
+- Added a Checker that compares the report with the description before work starts.
+  On its first try it treated the code itself as a description.
+  Solution: Python now reads the description, and the AI never sees the code.
+
+- Hard exam, run 2 (with Checker): team 8/8, single AI 6/8. Not proof, because the
+  Checker was written after seeing these questions.
+- The Coder renamed an input (ranges -> rays) and every agent accepted it. That would
+  break other code calling merge_ranges(ranges=...).
+  Solution: a fix that changes the function's first line is rejected.
