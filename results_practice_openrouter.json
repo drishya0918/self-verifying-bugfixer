@@ -1,0 +1,82 @@
+{
+  "scikit-learn__scikit-learn-13142": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but no test shows the bug.",
+    "diff": "--- sklearn/mixture/base.py\n+++ sklearn/mixture/base.py\n@@ -257,9 +257,15 @@\n                 best_params = self._get_parameters()\n                 best_n_iter = n_iter\n \n-        # Always do a final e-step to guarantee that the labels returned by\n-        # fit_predict(X) are always consistent with fit(X).predict(X)\n-        # for any value of max_iter and tol (and any random_state).\n+        # Set the best parameters found during the multiple initializations.\n+        self._set_parameters(best_params)\n+        self.n_iter_ = best_n_iter\n+        self.lower_bound_ = max_lower_bound\n+\n+        # After setting the best parameters, compute the responsibilities\n+        # (log responsibilities) for the final labeling. This ensures that the\n+        # labels returned by fit_predict are consistent with those produced by\n+        # predict, even when n_init > 1.\n         _, log_resp = self._e_step(X)\n \n         if not self.converged_:\n@@ -268,10 +274,6 @@\n                           'or increase max_iter, tol '\n                           'or check for degenerate data.'\n                           % (init + 1), ConvergenceWarning)\n-\n-        self._set_parameters(best_params)\n-        self.n_iter_ = best_n_iter\n-        self.lower_bound_ = max_lower_bound\n \n         return log_resp.argmax(axis=1)\n ",
+    "calls": 4,
+    "dollars": 0.001918915
+  },
+  "pytest-dev__pytest-7521": {
+    "grade": "no fix",
+    "decision": "ASK HUMAN",
+    "reason": "No good fix after 3 attempts. Last problem:\nIn src/_pytest/capture.py, this FIND text appears 0 times. It must appear exactly once:\n        self.tmpfile = EncodedFile(\n            # TODO: Remove type ignore, fixed in next mypy release.\n            TemporaryFile(buffering=0),  # type: ignore[arg-type]\n            encoding=\"utf-8\",\n            errors=\"replace\",\n            write_through=True,\n        )",
+    "diff": "",
+    "calls": 14,
+    "dollars": 0.0076119119999999985
+  },
+  "matplotlib__matplotlib-24177": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6837,13 +6837,13 @@\n             if log:\n                 if orientation == 'horizontal':\n                     self.set_xscale('log', nonpositive='clip')\n-                else:  # orientation == 'vertical'\n+                else:\n                     self.set_yscale('log', nonpositive='clip')\n \n             if align == 'left':\n-                x -= 0.5*(bins[1]-bins[0])\n+                x -= 0.5 * (bins[1] - bins[0])\n             elif align == 'right':\n-                x += 0.5*(bins[1]-bins[0])\n+                x += 0.5 * (bins[1] - bins[0])\n \n             # If fill kwarg is set, it will be passed to the patch collection,\n             # overriding this\n@@ -6875,9 +6875,9 @@\n             # add patches in reverse order so that when stacking,\n             # items lower in the stack are plotted on top of\n             # items higher in the stack\n-            for x, y, c in reversed(list(zip(xvals, yvals, color))):\n+            for xv, yv, c in reversed(list(zip(xvals, yvals, color))):\n                 patches.append(self.fill(\n-                    x[:split], y[:split],\n+                    xv[:split], yv[:split],\n                     closed=True if fill else None,\n                     facecolor=c,\n                     edgecolor=None if fill else c,\n@@ -6887,11 +6887,20 @@\n                 for patch in patch_list:\n                     if orientation == 'vertical':\n                         patch.sticky_edges.y.append(0)\n-                    elif orientation == 'horizontal':\n+                    else:\n                         patch.sticky_edges.x.append(0)\n \n             # we return patches, so put it back in the expected order\n             patches.reverse()\n+            # Update axis limits based on the step histogram data.\n+            self.relim()\n+            self.autoscale_view()\n+            # Ensure y\u2011axis includes the maximum density for step histograms.\n+            if density and not stacked:\n+                cur_ylim = self.get_ylim()\n+                max_density = tops.max()\n+                if cur_ylim[1] < max_density:\n+                    self.set_ylim(cur_ylim[0], max_density)\n \n         # If None, make all labels None (via zip_longest below); otherwise,\n         # cast each element to str, but keep a single str as it.",
+    "calls": 13,
+    "dollars": 0.013919414500000001
+  },
+  "pydata__xarray-4094": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1961,7 +1961,19 @@\n         # pull variables out of datarray\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # select the slice for this variable and drop the stacked dimension\n+            da = self.sel({variable_dim: k}).squeeze(drop=True)\n+\n+            # Drop any coordinates that are not actual dimensions of the resulting\n+            # DataArray. This can happen for variables that originally lacked some\n+            # of the stacked dimensions (e.g., single\u2011dimensional variables).  In\n+            # that case the coordinate values are NaN and cause a conflict when\n+            # merging into a Dataset.\n+            coords_to_drop = [c for c in da.coords if c not in da.dims]\n+            if coords_to_drop:\n+                da = da.drop_vars(coords_to_drop)\n+\n+            data_dict[k] = da\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+    "calls": 7,
+    "dollars": 0.005315795999999998
+  },
+  "pytest-dev__pytest-5262": {
+    "grade": "no fix",
+    "decision": "ASK HUMAN",
+    "reason": "No good fix after 3 attempts. Last problem:\nYour fix breaks tests that passed before: ['testing/test_capture.py::test_typeerror_encodedfile_write']\nest_capture.py::TestCaptureFixture::test_disabled_capture_fixture[False-capsys]\nPASSED testing/test_capture.py::TestCaptureFixture::test_disabled_capture_fixture[False-capfd]\nPASSED testing/test_capture.py::TestCaptureFixture::test_fixture_use_by_other_fixtures[capsys]\nPASSED testing/test_capture.py::TestCaptureFixture::test_fixture_use_by_other_fixtures[capfd]\nPASSED testing/test_capture.py::TestCaptureFixture::test_fixture_use_by_other_fixtures_teardown[capsys]\nPASSED testing/test_capture.py::TestCaptureFixture::test_fixture_use_by_other_fixtures_teardown[capfd]\nPASSED testing/test_capture.py::test_setup_failure_does_not_kill_capturing\nPASSED testing/test_capture.py::test_fdfuncarg_skips_on_no_osdup\nPASSED testing/test_capture.py::test_capture_conftest_runtest_setup\nPASSED testing/test_capture.py::test_capture_badoutput_issue412\nPASSED testing/test_capture.py::test_capture_early_option_parsing\nPASSED testing/test_capture.py::test_capture_binary_output\nPASSED testing/test_capture.py::test_error_during_readouterr\nPASSED testing/test_capture.py::test_dupfile\nPASSED testing/test_capture.py::TestFDCapture::test_simple\nPASSED testing/test_capture.py::TestFDCapture::test_simple_many\nPASSED testing/test_capture.py::TestFDCapture::test_simple_fail_second_start\nPASSED testing/test_capture.py::TestFDCapture::test_stdin\nPASSED testing/test_capture.py::TestFDCapture::test_writeorg\nPASSED testing/test_capture.py::TestFDCapture::test_simple_resume_suspend\nPASSED testing/test_capture.py::TestStdCaptureFD::test_simple_only_fd\nPASSED testing/test_capture.py::TestStdCaptureFDinvalidFD::test_stdcapture_fd_invalid_fd\nPASSED testing/test_capture.py::test_fdcapture_tmpfile_remains_the_same[True]\nPASSED testing/test_capture.py::test_fdcapture_tmpfile_remains_the_same[False]\nPASSED testing/test_capture.py::test_close_and_capture_again\nPASSED testing/test_capture.py::test_capturing_and_logging_fundamentals[SysCapture]\nPASSED testing/test_capture.py::test_capturing_and_logging_fundamentals[FDCapture]\nPASSED testing/test_capture.py::test_error_attribute_issue555\nPASSED testing/test_capture.py::test_dontreadfrominput_has_encoding\nPASSED testing/test_capture.py::test_crash_on_closing_tmpfile_py27\nPASSED testing/test_capture.py::test_global_capture_with_live_logging\nPASSED testing/test_capture.py::test_capture_with_live_logging[capsys]\nPASSED testing/test_capture.py::test_capture_with_live_logging[capfd]\n========== 1 failed, 106 passed, 7 skipped, 1 xfailed in 5.89 seconds ==========\n",
+    "diff": "",
+    "calls": 14,
+    "dollars": 0.0072992305
+  },
+  "scikit-learn__scikit-learn-14983": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- sklearn/model_selection/_split.py\n+++ sklearn/model_selection/_split.py\n@@ -1102,6 +1102,24 @@\n         self.n_repeats = n_repeats\n         self.random_state = random_state\n         self.cvargs = cvargs\n+\n+    def __repr__(self):\n+        \"\"\"Return a string representation of the repeated splitter.\"\"\"\n+        # Build a deterministic representation that includes the relevant\n+        # parameters (n_splits, n_repeats, random_state) in the expected order.\n+        # ``n_splits`` is stored inside ``cvargs`` when the splitter is\n+        # instantiated via ``RepeatedKFold`` or ``RepeatedStratifiedKFold``.\n+        params = []\n+        # n_splits (if provided)\n+        n_splits = self.cvargs.get('n_splits', None)\n+        if n_splits is not None:\n+            params.append(f\"n_splits={n_splits!r}\")\n+        # n_repeats\n+        params.append(f\"n_repeats={self.n_repeats!r}\")\n+        # random_state\n+        params.append(f\"random_state={self.random_state!r}\")\n+\n+        return f\"{self.__class__.__name__}({', '.join(params)})\"\n \n     def split(self, X, y=None, groups=None):\n         \"\"\"Generates indices to split data into training and test set.",
+    "calls": 14,
+    "dollars": 0.0033051509999999854
+  },
+  "pylint-dev__pylint-4970": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but no test shows the bug.",
+    "diff": "--- pylint/checkers/similar.py\n+++ pylint/checkers/similar.py\n@@ -505,6 +505,11 @@\n \n         remove_successives(all_couples)\n \n+        # If the similarity threshold is set to 0, the check should be disabled.\n+        # In that case we simply return without yielding any similarities.\n+        if self.min_lines == 0:\n+            return\n+\n         for cml_stripped_l, cmn_l in all_couples.items():\n             start_index_1 = cml_stripped_l.fst_lineset_index\n             start_index_2 = cml_stripped_l.snd_lineset_index\n@@ -524,7 +529,9 @@\n                 lineset1, start_index_1, lineset2, start_index_2, nb_common_lines\n             )\n \n-            if eff_cmn_nb > self.min_lines:\n+            # Only report a similarity if the effective common lines exceed the\n+            # configured minimum and the minimum is greater than zero.\n+            if self.min_lines > 0 and eff_cmn_nb > self.min_lines:\n                 yield com\n \n     def _iter_sims(self) -> Generator[Commonality, None, None]:",
+    "calls": 8,
+    "dollars": 0.004131435000000003
+  },
+  "matplotlib__matplotlib-25311": {
+    "grade": "no fix",
+    "decision": "ASK HUMAN",
+    "reason": "No good fix after 3 attempts. Last problem:\nIn lib/matplotlib/legend.py, this FIND text appears 0 times. It must appear exactly once:\nclass Legend(martist.Artist):\n    \"\"\"\n    The legend.\n    \"\"\"",
+    "diff": "",
+    "calls": 15,
+    "dollars": 0.007157542499999996
+  },
+  "pylint-dev__pylint-6903": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- pylint/lint/run.py\n+++ pylint/lint/run.py\n@@ -64,6 +64,10 @@\n def _cpu_count() -> int:\n     \"\"\"Use sched_affinity if available for virtualized or containerized\n     environments.\n+\n+    Guarantees that at least one CPU is reported, even if the container\n+    reports zero CPUs via ``_query_cpu``. This prevents crashes when\n+    ``--jobs 0`` is used.\n     \"\"\"\n     cpu_share = _query_cpu()\n     cpu_count = None\n@@ -75,9 +79,16 @@\n         cpu_count = multiprocessing.cpu_count()\n     else:\n         cpu_count = 1\n+\n+    # Determine the effective CPU count. If ``cpu_share`` is provided we\n+    # respect the container limit but never return a value less than 1.\n     if cpu_share is not None:\n-        return min(cpu_share, cpu_count)\n-    return cpu_count\n+        effective = min(cpu_share, cpu_count)\n+    else:\n+        effective = cpu_count\n+\n+    # Ensure at least one process is used.\n+    return max(effective, 1)\n \n \n UNUSED_PARAM_SENTINEL = object()",
+    "calls": 10,
+    "dollars": 0.005894406000000005
+  },
+  "astropy__astropy-7166": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- astropy/utils/misc.py\n+++ astropy/utils/misc.py\n@@ -528,14 +528,47 @@\n                 not key.startswith('_'))\n \n         for key, val in dct.items():\n-            if (inspect.isfunction(val) and\n-                is_public_member(key) and\n-                val.__doc__ is None):\n-                for base in cls.__mro__[1:]:\n-                    super_method = getattr(base, key, None)\n-                    if super_method is not None:\n-                        val.__doc__ = super_method.__doc__\n-                        break\n+            # Only consider public members (including dunder methods)\n+            if not (is_public_member(key) and\n+                    getattr(val, '__doc__', None) is None):\n+                continue\n+\n+            # Determine the underlying callable or descriptor for the attribute\n+            # Functions, classmethods, staticmethods and properties are supported.\n+            if inspect.isfunction(val):\n+                target = val\n+                set_doc = lambda obj, doc: setattr(obj, '__doc__', doc)\n+            elif isinstance(val, (classmethod, staticmethod)):\n+                # For classmethod/staticmethod the underlying function is __func__\n+                target = val.__func__\n+                set_doc = lambda obj, doc: setattr(obj.__func__, '__doc__', doc)\n+            elif isinstance(val, property):\n+                target = val\n+                set_doc = lambda obj, doc: setattr(obj, '__doc__', doc)\n+            else:\n+                # Not a supported descriptor type; skip inheritance\n+                continue\n+\n+            # Look for the first base class that defines this attribute\n+            for base in cls.__mro__[1:]:\n+                super_method = getattr(base, key, None)\n+                if super_method is None:\n+                    continue\n+\n+                # Extract docstring from the base attribute, handling the same\n+                # descriptor types as above.\n+                if inspect.isfunction(super_method):\n+                    doc = super_method.__doc__\n+                elif isinstance(super_method, (classmethod, staticmethod)):\n+                    doc = super_method.__func__.__doc__\n+                elif isinstance(super_method, property):\n+                    doc = super_method.__doc__\n+                else:\n+                    doc = getattr(super_method, '__doc__', None)\n+\n+                if doc is not None:\n+                    set_doc(val, doc)\n+                    break\n \n         super().__init__(name, bases, dct)\n ",
+    "calls": 7,
+    "dollars": 0.002765300499999991
+  }
+}

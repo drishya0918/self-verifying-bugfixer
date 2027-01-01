@@ -10,10 +10,10 @@ from llm import PROVIDER, ask, used
 from project_team import outline
 from real_bugs import BUGS_FILE
 from real_exam import CONTEXT_FILE, FIX, as_diff, get_edits, grade, load, save
-from real_repo import SHOW_WHOLE_FILE, apply_edits, is_test, load_repo, own_tests, parts, run_tests, show_parts
+from real_repo import SHOW_WHOLE_FILE, apply_edits, failures, is_test, load_repo, own_tests, parts, run_tests, show_parts
 from runner import clean
 
-RESULTS_FILE = Path(f"results_practice_{PROVIDER}.json")
+RESULTS_FILE = Path(f"results_practice2_{PROVIDER}.json")
 MOST_LETTERS = 160_000  # of code in one question
 
 EXPLORE = """You look for the cause of a bug in a big Python project. Do not fix it yet.
@@ -53,6 +53,7 @@ class Reader:
         return "\n".join(self.files[name].splitlines()[start - 1:end])
 
     def read(self, item):
+        item = item.rstrip(":")
         name, _, part = item.partition("::")
         if name not in self.files:
             same = [other for other in self.files if PurePosixPath(other).name == PurePosixPath(name).name]
@@ -101,9 +102,16 @@ def names_in_report(report, reader):
             if path.replace("\\", "/").endswith("/" + name):
                 found += [f"{name}::{part}" for part in reader.parts_of(name) if part.split(".")[-1] == function]
 
-    words = Counter(word for word in re.findall(r"[A-Za-z_]\w{3,}", report) if not word.startswith("__"))
+    # Only words that look like code: some_name, SomeName, name( or .name. Not "line", "test" or "Python".
+    words = Counter(
+        word for word in re.findall(r"[A-Za-z_]\w{3,}", report)
+        if not word.startswith("__") and (
+            "_" in word.strip("_") or re.search(r"[a-z][A-Z]", word) or f"{word}(" in report or f".{word}" in report)
+    )
     places = {}
     for name in reader.files:
+        if re.match(r"(doc|docs|examples|galleries|tutorials|bench\w*|setup\w*\.py)(/|$)", name):
+            continue
         for part in reader.parts_of(name):
             last = part.split(".")[-1]
             if last in words:
@@ -137,7 +145,7 @@ def write_test(bug, files, task, names):
         _, output, code = run_tests(bug, [name], new_test=(name, text))
         if code == 1 and re.search(r"\d+ failed", output):
             return name, text
-        problem = f"\n\nYour last test:\n{text}\n\nIt must fail because of the bug, but this happened:\n{output[-1500:]}"
+        problem = f"\n\nYour last test:\n{text}\n\nIt must fail because of the bug, but this happened:\n{failures(output)}"
     return None
 
 
@@ -168,14 +176,14 @@ def plus_team(bug, files, wanted):
             after, output = run_tests(bug, tests, changed)[:2] if tests else (set(), "")
             broke = set().union(*(before[name] for name in tests)) - after
             if broke:
-                problem = f"Your fix breaks tests that passed before: {sorted(broke)[:10]}\n{output[-2500:]}"
+                problem = f"Your fix breaks tests that passed before: {sorted(broke)[:10]}\n{failures(output)}"
             else:
                 good, problem = changed, None
                 if test:
                     _, output, code = run_tests(bug, [test[0]], changed, test)
                     if code != 0:
                         problem = (
-                            f"This test failed before your fix and still fails:\n{test[1]}\n\n{output[-2500:]}\n\n"
+                            f"This test failed before your fix and still fails:\n{test[1]}\n\n{failures(output)}\n\n"
                             "Improve the fix. But if the test itself is wrong, reply with only the word KEEP."
                         )
         print(f"  Attempt {attempt}:", (problem or "all checks passed")[:120].replace("\n", " "))

@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 from llm import PROVIDER, ask, used
 from project_team import outline
 from real_bugs import BUGS_FILE, changed_files
-from real_repo import apply_edits, is_test, load_repo, own_tests, parts, run_tests, show_parts
+from real_repo import apply_edits, failures, is_test, load_repo, own_tests, parts, run_tests, show_parts
 from runner import clean
 
 CONTEXT_FILE = Path(f"real_context_{PROVIDER}.json")
@@ -90,7 +90,7 @@ def write_test(bug, files, task, wanted):
         passed, output, code = run_tests(bug, [name], new_test=(name, text))
         if code == 1 and re.search(r"\d+ failed", output):
             return (name, text), output
-        problem = f"\n\nYour last test:\n{text}\n\nIt must fail because of the bug, but this happened:\n{output[-1500:]}"
+        problem = f"\n\nYour last test:\n{text}\n\nIt must fail because of the bug, but this happened:\n{failures(output)}"
     return None, output
 
 
@@ -111,14 +111,14 @@ def lean_team(bug, files, task, wanted):
                 after, output, _ = run_tests(bug, tests, changed)
             broke = set().union(*(before[name] for name in tests)) - after
             if broke:
-                problem = f"Your fix breaks tests that passed before: {sorted(broke)[:10]}\n{output[-2500:]}"
+                problem = f"Your fix breaks tests that passed before: {sorted(broke)[:10]}\n{failures(output)}"
             else:
                 good, problem = changed, None
                 if test:
                     _, output, code = run_tests(bug, [test[0]], changed, test)
                     if code != 0:
                         problem = (
-                            f"This test failed before your fix and still fails:\n{test[1]}\n\n{output[-2500:]}\n\n"
+                            f"This test failed before your fix and still fails:\n{test[1]}\n\n{failures(output)}\n\n"
                             "Improve the fix. But if the test itself is wrong, reply with only the word KEEP."
                         )
         print(f"  Attempt {attempt}:", (problem or "all checks passed")[:120].replace("\n", " "))

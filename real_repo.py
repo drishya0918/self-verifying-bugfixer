@@ -1,13 +1,17 @@
 """Everything that happens inside a real project: reading files, changing them, running tests."""
 import ast
+import difflib
 import io
 import re
 import subprocess
 import tarfile
 import tempfile
+import warnings
 from pathlib import Path, PurePosixPath
 
 from real_bugs import image
+
+warnings.simplefilter("ignore", SyntaxWarning)  # old projects contain harmless ones
 
 SHOW_WHOLE_FILE = 30_000  # letters; from bigger files we only show the chosen parts
 
@@ -88,6 +92,49 @@ def show_parts(files, wanted):
 EDIT = re.compile(r"<{5,} *FIND[^\n]*\n(.*?)\n?={5,}[^\n]*\n(.*?)\n?>{5,} *REPLACE", re.DOTALL)
 
 
+def closest_lines(find, text):
+    """The place in the file that looks most like the FIND text: (likeness, first line, number of lines)."""
+    wanted = [line.strip() for line in find.splitlines()]
+    lines = [line.strip() for line in text.splitlines()]
+    size, best, second = len(wanted), (0, 0), 0
+    matcher = difflib.SequenceMatcher(autojunk=False)
+    matcher.set_seq2("\n".join(wanted))
+    for start in range(len(lines) - size + 1):
+        matcher.set_seq1("\n".join(lines[start:start + size]))
+        if matcher.real_quick_ratio() <= second or matcher.quick_ratio() <= second:
+            continue
+        likeness = matcher.ratio()
+        if likeness > best[0]:
+            second = best[0] if abs(start - best[1]) >= size else second
+            best = (likeness, start)
+        elif abs(start - best[1]) >= size:
+            second = max(second, likeness)
+    return best[0], best[1], size, second
+
+
+def edit_close_match(find, replace, text):
+    """For FIND text with a small copying mistake. Lines the edit does not change stay as they really are."""
+    likeness, start, size, second = closest_lines(find, text)
+    lines = text.split("\n")
+    real = lines[start:start + size]
+    if likeness < 0.9 or second > likeness - 0.05:
+        return None, "\n".join(real) if likeness > 0.5 else ""
+    old, new, result = find.splitlines(), replace.splitlines(), []
+    shift = len(real[0]) - len(real[0].lstrip()) - (len(old[0]) - len(old[0].lstrip()))
+    for kind, a, b, c, d in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if kind == "equal":
+            result += real[a:b]
+        else:
+            result += [" " * shift + line if shift > 0 and line.strip() else line[-shift:] if shift < 0 else line for line in new[c:d]]
+    return "\n".join(lines[:start] + result + lines[start + size:]), ""
+
+
+def failures(output):
+    """The useful part of a test output: what failed, without the long list of passed tests."""
+    lines = [line for line in output.splitlines() if not line.startswith("PASSED ")]
+    return "\n".join(lines)[-4000:]
+
+
 def apply_edits(answer, files):
     """Carry out the edits in an AI reply. Returns (changed files, None) or (None, problem)."""
     changed = {}
@@ -103,9 +150,18 @@ def apply_edits(answer, files):
         text = changed.get(name, files[name])
         for find, replace in edits:
             count = text.count(find) if find.strip() else 0
-            if count != 1:
-                return None, f"In {name}, this FIND text appears {count} times. It must appear exactly once:\n{find[:500]}"
-            text = text.replace(find, replace)
+            if count == 1:
+                text = text.replace(find, replace)
+                continue
+            problem = f"In {name}, this FIND text appears {count} times. It must appear exactly once:\n{find[:500]}"
+            if count == 0 and find.strip():
+                fixed, real = edit_close_match(find, replace, text)
+                if fixed is not None:
+                    text = fixed
+                    continue
+                if real:
+                    problem += f"\n\nThe closest lines that really are in the file:\n{real[:1500]}"
+            return None, problem + "\n\nUse fewer lines, copied from code that you have seen."
         try:
             ast.parse(text)
         except SyntaxError as error:

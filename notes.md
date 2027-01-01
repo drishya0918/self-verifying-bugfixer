@@ -88,3 +88,13 @@ the run and do not change until it ends.
   reading and searching before it fixes, and has clearer test instructions.
 - These 10 bugs are practice from now on. The plan to stop after this exam was changed, so the
   new version has to prove itself on 10 new bugs, picked by the same rules, in one run.
+
+- Practice run 1 of the searching team: 3 of 10, worse than the lean team (5). It solved
+  astropy-7166 and pylint-6903, which it was built for, but lost four others.
+  - pytest-7521, matplotlib-25311: the edit contained old lines that were copied slightly wrong
+    or invented, and was refused three times. Now small copying mistakes are repaired, and
+    for bigger ones the AI sees the real lines.
+  - After a failed fix the AI got the last part of the output, which was a list of passed
+    tests and not the failure. This also affected the lean team in the exam.
+  - The search for names picked up normal words such as "line", "test" and "Python".
+  - xarray-4094: wrong fix although its own test passed.
