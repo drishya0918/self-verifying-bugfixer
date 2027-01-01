@@ -1,0 +1,218 @@
+{
+  "single: truncate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def truncate(text, limit):\n    \"\"\"Shorten text to at most limit characters. Text that is cut ends with '...'.\"\"\"\n    if len(text) > limit:\n        if limit <= 3:\n            return \"...\"[:limit]\n        return text[:limit - 3] + \"...\"\n    return text",
+    "reason": ""
+  },
+  "smart: truncate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def truncate(text, limit):\n    \"\"\"Shorten text to at most limit characters. Text that is cut ends with '...'.\"\"\"\n    if len(text) > limit:\n        if limit > 3:\n            return text[:limit - 3] + \"...\"\n        # If the limit is too small to fit the ellipsis, truncate the ellipsis itself\n        return \"...\"[:limit]\n    return text",
+    "reason": ""
+  },
+  "team: truncate": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "fix": "def truncate(text, limit):\n    \"\"\"Shorten text to at most limit characters. Text that is cut ends with '...'.\"\"\"\n    if len(text) > limit:\n        if limit > 3:\n            return text[:limit - 3] + \"...\"\n        # If the limit is too small to include the ellipsis, just cut the text.\n        return text[:limit]\n    return text",
+    "reason": "The Judge disagreed with itself: ['ACCEPT', 'ACCEPT', 'REJECT']"
+  },
+  "single: rotate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def rotate(items, k):\n    \"\"\"Move the last item to the front, k times. k can be bigger than the list.\"\"\"\n    n = len(items)\n    if n == 0:\n        return items\n    k %= n\n    return items[-k:] + items[:-k]",
+    "reason": ""
+  },
+  "smart: rotate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def rotate(items, k):\n    \"\"\"Move the last item to the front, k times. k can be bigger than the list.\"\"\"\n    n = len(items)\n    if n == 0:\n        return items\n    k = k % n\n    return items[-k:] + items[:-k]",
+    "reason": ""
+  },
+  "team: rotate": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def rotate(items, k):\n    \"\"\"Move the last item to the front, k times. k can be bigger than the list.\"\"\"\n    if not items:\n        return items\n    n = len(items)\n    k %= n\n    return items[-k:] + items[:-k] if k else items",
+    "reason": "The fix survived every attack."
+  },
+  "single: format_price": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def format_price(cents):\n    \"\"\"Turn a number of cents into a price like '$12.34'.\"\"\"\n    return f\"${cents // 100}.{cents % 100:02d}\"",
+    "reason": ""
+  },
+  "smart: format_price": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def format_price(cents):\n    \"\"\"Turn a number of cents into a price like '$12.34'.\"\"\"\n    return f\"${cents // 100}.{cents % 100:02d}\"",
+    "reason": ""
+  },
+  "team: format_price": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def format_price(cents):\n    \"\"\"Turn a number of cents into a price like '$12.34'.\"\"\"\n    return f\"${cents // 100}.{cents % 100:02d}\"",
+    "reason": "TEST_WRONG - The fix correctly formats cents as dollars and cents, addressing the reported issue, while the failing tests demand error handling for negative and non\u2011integer inputs that the bug report never specified."
+  },
+  "single: top_student": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def top_student(scores):\n    \"\"\"Return the name with the highest score. On a tie, the name first in the alphabet wins.\"\"\"\n    max_score = max(scores.values())\n    candidates = [name for name, score in scores.items() if score == max_score]\n    return min(candidates)",
+    "reason": ""
+  },
+  "smart: top_student": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def top_student(scores):\n    \"\"\"Return the name with the highest score. On a tie, the name first in the alphabet wins.\"\"\"\n    max_score = max(scores.values())\n    return min(name for name, score in scores.items() if score == max_score)",
+    "reason": ""
+  },
+  "team: top_student": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def top_student(scores):\n    \"\"\"Return the name with the highest score. On a tie, the name first in the alphabet wins.\"\"\"\n    max_score = max(scores.values())\n    top_names = [name for name, score in scores.items() if score == max_score]\n    return min(top_names)",
+    "reason": "The fix survived every attack."
+  },
+  "single: minutes_between": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def minutes_between(start, end):\n    \"\"\"Minutes from start to end on a 24-hour clock. The end can be after midnight.\"\"\"\n    h1, m1 = start.split(\":\")\n    h2, m2 = end.split(\":\")\n    start_total = int(h1) * 60 + int(m1)\n    end_total = int(h2) * 60 + int(m2)\n    diff = end_total - start_total\n    if diff < 0:\n        diff += 24 * 60\n    return diff",
+    "reason": ""
+  },
+  "smart: minutes_between": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def minutes_between(start, end):\n    \"\"\"Minutes from start to end on a 24-hour clock. The end can be after midnight.\"\"\"\n    h1, m1 = start.split(\":\")\n    h2, m2 = end.split(\":\")\n    diff = (int(h2) * 60 + int(m2)) - (int(h1) * 60 + int(m1))\n    if diff < 0:\n        diff += 24 * 60\n    return diff",
+    "reason": ""
+  },
+  "team: minutes_between": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def minutes_between(start, end):\n    \"\"\"Minutes from start to end on a 24-hour clock. The end can be after midnight.\"\"\"\n    h1, m1 = start.split(\":\")\n    h2, m2 = end.split(\":\")\n    start_minutes = int(h1) * 60 + int(m1)\n    end_minutes = int(h2) * 60 + int(m2)\n    diff = end_minutes - start_minutes\n    if diff < 0:\n        diff += 24 * 60\n    return diff",
+    "reason": "TEST_WRONG\nThe bug report only concerns computing the correct minute difference across midnight, and the fixed code does that; the failing test expects a ValueError for invalid hour inputs, which the specification never required."
+  },
+  "single: flatten": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def flatten(items):\n    \"\"\"Turn nested lists into one flat list. Text stays in one piece.\"\"\"\n    result = []\n    for item in items:\n        if isinstance(item, list):\n            result.extend(flatten(item))\n        else:\n            result.append(item)\n    return result",
+    "reason": ""
+  },
+  "smart: flatten": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "fix": "def flatten(items):\n    \"\"\"Turn nested lists into one flat list. Text stays in one piece.\"\"\"\n    result = []\n    for item in items:\n        if isinstance(item, list):\n            result.extend(flatten(item))\n        else:\n            result.append(item)\n    return result",
+    "reason": ""
+  },
+  "team: flatten": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "fix": "def flatten(items):\n    \"\"\"Turn nested lists into one flat list. Text stays in one piece.\"\"\"\n    result = []\n    for item in items:\n        if isinstance(item, list):\n            result.extend(flatten(item))\n        else:\n            result.append(item)\n    return result",
+    "reason": "The attack tests could not run:\n__ ERROR collecting test_bug.py _________________________\nImportError while importing test module '/work/test_bug.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntest_bug.py:12: in <module>\n    from your_module import flatten  # replace `your_module` with the actual module name\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   ModuleNotFoundError: No module named 'your_module'\n=========================== short test summary info ============================\nERROR test_bug.py\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 error in 0.22s\n"
+  },
+  "single: is_prime": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null,
+    "reason": ""
+  },
+  "smart: is_prime": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null,
+    "reason": ""
+  },
+  "team: is_prime": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null,
+    "reason": "CONFLICT - the function should return False for 1 since 1 is not a prime number."
+  },
+  "single: reverse_words": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null,
+    "reason": ""
+  },
+  "smart: reverse_words": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null,
+    "reason": ""
+  },
+  "team: reverse_words": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null,
+    "reason": "Could not prove that the bug exists."
+  },
+  "single: clamp": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null,
+    "reason": ""
+  },
+  "smart: clamp": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null,
+    "reason": ""
+  },
+  "team: clamp": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null,
+    "reason": "Could not prove that the bug exists."
+  },
+  "single: apply_discount": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "fix": "def apply_discount(price, percent):\n    \"\"\"Take a percentage off the price. The discount is never more than 100 percent.\"\"\"\n    return price * (100 - min(percent, 100)) / 100",
+    "reason": ""
+  },
+  "smart: apply_discount": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null,
+    "reason": ""
+  },
+  "team: apply_discount": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null,
+    "reason": "CONFLICT - the description states discounts are capped at 50%, so a request for an 80% discount contradicts the intended behavior."
+  },
+  "single: sort_names": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "fix": "def sort_names(names):\n    \"\"\"Sort names from A to Z. Capital and small letters are treated the same.\"\"\"\n    return sorted(names)",
+    "reason": ""
+  },
+  "smart: sort_names": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null,
+    "reason": ""
+  },
+  "team: sort_names": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null,
+    "reason": "CONFLICT - the report expects a different order than case\u2011insensitive alphabetical sorting described."
+  },
+  "single: average_score": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "fix": "def average_score(scores):\n    \"\"\"Return the average score. With three or more scores, the lowest one is dropped.\"\"\"\n    if len(scores) > 3:\n        scores = sorted(scores)[1:]\n    return sum(scores) / len(scores)",
+    "reason": ""
+  },
+  "smart: average_score": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "fix": null,
+    "reason": ""
+  },
+  "team: average_score": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "fix": null,
+    "reason": "CONFLICT - the description specifies that with three or more scores the lowest should be dropped, so returning 90 is correct, not 60."
+  }
+}
