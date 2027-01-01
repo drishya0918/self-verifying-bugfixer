@@ -47,3 +47,20 @@
 - Judge voting left unchanged: one case is not enough reason to loosen a safety rule.
 - The Checker stopped is_prime for a wrong reason in run 2. Right result, by luck.
 - Limits: 12 small questions written by us, half of them wrong reports.
+
+## Project exam 1 (library, 12 questions): smart AI 10, team 6
+
+- The Checker blocked 6 real bugs. It mixed up "the system breaks a rule" (a bug) with
+  "the report wants to break a rule" (a wrong report). The same sign was visible on
+  is_prime before and was not fixed in time.
+  Solution: the Checker now runs after the Tester and judges what the test expects.
+- Tests with made-up AI replies cannot show that a prompt is unclear. Every new agent is
+  now tried with the real AI on practice questions before an exam.
+- The smart AI made its first false fix (it rewrote a description) and missed tie_order.
+- Practice run of the new Checker with the real AI: 12 of 12 right on the library questions.
+  Not proof, because these questions were already known.
+
+## Project exam 2 (shop, 16 new questions)
+
+Built after the Checker was moved. Team, prompts and questions are saved in Git before
+the run and do not change until it ends.

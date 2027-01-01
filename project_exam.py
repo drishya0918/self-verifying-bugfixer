@@ -2,11 +2,12 @@ import json
 from pathlib import Path
 
 from llm import PROVIDER, ask, used
-from project_bugs import BUGS, SETUP, add_bug
+from project_bugs import add_bug
 from project_runner import load_project, run_project
 from project_team import fix_project, read_files, show
+from shop_bugs import BUGS, FOLDER, SETUP
 
-RESULTS_FILE = Path(f"results_project_{PROVIDER}.json")
+RESULTS_FILE = Path(f"results_shop_{PROVIDER}.json")
 
 SMART = """You are a careful programmer. You get a bug report and a whole project.
 The report may be wrong, so check it first:
@@ -19,7 +20,7 @@ Otherwise find the cause of the bug and fix it there, not only where it shows up
 little as possible. Do not change any rule, function name, input or description, and make
 sure the other parts of the project that use the changed code still work.
 Reply with every file you changed, complete, in exactly this form:
-FILE: library/name.py
+FILE: folder/name.py
 ```python
 the whole file
 ```"""
@@ -56,7 +57,7 @@ def show_scores(results):
 
 
 if __name__ == "__main__":
-    good = load_project()
+    good = load_project(FOLDER)
     results = {}
     if RESULTS_FILE.exists():
         results = json.loads(RESULTS_FILE.read_text(encoding="utf-8"))

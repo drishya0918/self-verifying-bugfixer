@@ -7,13 +7,15 @@ from llm import ask
 from project_runner import run_project
 from runner import clean
 
-CHECKER = """You check a bug report before anyone starts working on it.
-You get an outline of the project: its rules, functions and descriptions, without the code.
-Do not decide whether the code works. That is tested later.
+CHECKER = """You check a new test before anyone fixes the code. The test was written from a bug
+report, and the report may be wrong. You also get the project's rules and descriptions.
+Look at what the test expects, for example the numbers in its assert lines.
+Question: would a perfect project, which follows every rule and description, pass this test?
+The project has a bug right now and fails the test. That is normal and not a conflict.
 Your first line must be exactly one of these:
-CONFLICT - the report asks for something that a rule or description says should not happen
-GO_AHEAD - anything else
-Then give the reason in one sentence."""
+RULES_OK - a perfect project would pass the test, or the rules do not say
+BREAKS_RULE - a rule or description clearly says something different from what the test expects
+Then give the rule and the reason in one sentence."""
 
 LOCATOR = """You find where a bug could be. You get a bug report and an outline of the project.
 The problem may show up in one file and come from another, so follow the imports.
@@ -29,7 +31,7 @@ CODER = """You are a careful programmer. Find the cause of the reported bug and 
 not only where it shows up. Change as little as possible. Do not change any rule,
 function name, input or description.
 Reply with every file you changed, complete, in exactly this form:
-FILE: library/name.py
+FILE: folder/name.py
 ```python
 the whole file
 ```"""
@@ -60,7 +62,7 @@ def read_files(answer, files):
     found = re.findall(r"FILE:\s*[`*]*([\w/.]+)[^\n]*\n+```\w*\n(.*?)```", answer or "", re.DOTALL)
     changed = dict(files)
     for name, text in found:
-        if name not in files or not name.startswith("library/"):
+        if name not in files or name.startswith("tests/"):
             return None
         try:
             ast.parse(text)
@@ -74,7 +76,7 @@ def changed_rules(old, new):
     """Lines of the outline that the fix removed or changed."""
     missing = []
     for name in old:
-        if name.startswith("library/") and old[name] != new[name]:
+        if not name.startswith("tests/") and old[name] != new[name]:
             kept = outline(new[name]).splitlines()
             for line in outline(old[name]).splitlines():
                 if line.strip() and "import " not in line and line not in kept:
@@ -93,29 +95,39 @@ def write_test(role, task, files):
     return test, result, details
 
 
-def fix_project(files, report):
-    outlines = {name: outline(text) for name, text in files.items() if name.startswith("library/")}
-    task = f"Bug report:\n{report}\n\nProject outline:\n{show(outlines)}"
+def prove_bug(files, report):
+    """Steps 1 to 3. Returns the decision, the reason, and what the Coder needs."""
+    outlines = {name: outline(text) for name, text in files.items() if not name.startswith("tests/")}
+    rules = f"Project outline:\n{show(outlines)}"
+    task = f"Bug report:\n{report}\n\n{rules}"
 
-    # 1. Checker: does the report go against a rule?
-    answer = ask(CHECKER, task) or ""
-    print("\nChecker:", answer)
-    if "GO_AHEAD" not in answer.strip().split("\n")[0]:
-        return "ASK HUMAN", None, f"Checker: {answer}"
-
-    # 2. Locator: which files should we read?
+    # 1. Locator: which files should we read?
     answer = ask(LOCATOR, task) or ""
     names = [name for name in outlines if name in answer] or list(outlines)
     print("\nLocator:", names)
     task += f"\n\nFiles to look at:\n{show(files, names)}"
-    task += f"\n\nThe project's own tests:\n{show(files, ['tests/test_library.py'])}"
+    task += f"\n\nThe project's own tests:\n{show(files, [name for name in files if name.startswith('tests/')])}"
 
-    # 3. Tester: prove the bug on the old project
+    # 2. Tester: prove the bug on the old project
     test, result, details = write_test(TESTER, task, files)
     print("\n--- TEST ---\n" + test + "\n\nTest on the old project:", result)
     if result != "failed":
-        return "ASK HUMAN", None, f"Could not prove the bug. The test {result}."
+        return "ASK HUMAN", f"Could not prove the bug. The test {result}.", task, test, details
 
+    # 3. Checker: does the test expect what the rules say?
+    answer = ask(CHECKER, f"Bug report:\n{report}\n\nNew test:\n{test}\n\n{rules}") or ""
+    print("\nChecker:", answer)
+    if "RULES_OK" not in answer.strip().split("\n")[0]:
+        return "ASK HUMAN", f"Checker: {answer}", task, test, details
+    return "GO AHEAD", answer, task, test, details
+
+
+def fix_project(files, report):
+    decision, reason, task, test, details = prove_bug(files, report)
+    if decision != "GO AHEAD":
+        return "ASK HUMAN", None, reason
+
+    outlines = {name: outline(text) for name, text in files.items() if not name.startswith("tests/")}
     problem = f"The new test fails:\n{details[-1500:]}"
     for attempt in range(1, 4):
         # 4. Coder: fix it
@@ -146,7 +158,7 @@ def fix_project(files, report):
         # 6. Breaker attacks, Lab compares with the old project, Judge decides the rest
         changed = [name for name in files if files[name] != new[name]]
         attack = f"Bug report:\n{report}\n\nProject outline:\n{show(outlines)}\n\nChanged files:\n{show(new, changed)}"
-        attack += f"\n\nThe project's own tests:\n{show(files, ['tests/test_library.py'])}"
+        attack += f"\n\nThe project's own tests:\n{show(files, [name for name in files if name.startswith('tests/')])}"
         tests, result, details = write_test(BREAKER, attack, new)
         print("\n--- BREAKER'S TESTS ---\n" + tests + "\n\nBreaker's tests:", result)
         if result == "failed":
@@ -165,3 +177,17 @@ def fix_project(files, report):
         return decision, new, reason
 
     return "ASK HUMAN", None, f"No good fix after 3 attempts. Last problem:\n{problem[-800:]}"
+
+
+if __name__ == "__main__":
+    from project_bugs import BUGS, add_bug
+    from project_runner import load_project
+
+    good = load_project()
+    rows = []
+    for bug in BUGS:
+        print(f"\n\n################ {bug['name']}")
+        decision, reason, *rest = prove_bug(add_bug(good, bug), bug["report"])
+        wanted = "GO AHEAD" if bug["real_bug"] else "ASK HUMAN"
+        rows.append(f"{bug['name']:22} {decision:10} {'OK' if decision == wanted else 'WRONG'}")
+    print("\n\n" + "\n".join(rows))

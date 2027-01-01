@@ -2,13 +2,10 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-PROJECT = Path("practice")
-
-
-def load_project():
+def load_project(folder="practice"):
     files = {}
-    for path in sorted(PROJECT.rglob("*.py")):
-        name = path.relative_to(PROJECT).as_posix()
+    for path in sorted(Path(folder).rglob("*.py")):
+        name = path.relative_to(folder).as_posix()
         files[name] = path.read_text(encoding="utf-8")
     return files
 
