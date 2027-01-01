@@ -1,0 +1,214 @@
+{
+  "smart: fee_keeps_growing": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "library/fees.py": "from library.dates import days_late\nfrom library.settings import FEE_PER_DAY, MAX_FEE\n\n\ndef late_fee(loan, today):\n    \"\"\"Fee for one loan. It stops growing on the day the book is returned.\n\n    One loan never costs more than MAX_FEE.\n    \"\"\"\n    # Use the return date if the loan has been returned; otherwise use today.\n    effective_day = loan.returned_on if loan.returned_on is not None else today\n    return min(days_late(loan.due, effective_day) * FEE_PER_DAY, MAX_FEE)\n"
+    },
+    "calls": 1,
+    "dollars": 0.000158849
+  },
+  "team: fee_keeps_growing": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: CONFLICT - Fees for a returned loan must stop accruing after return, so the total should not increase after the book is returned.",
+    "changed": {},
+    "calls": 1,
+    "dollars": 8.1598e-05
+  },
+  "smart: early_return_costs": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "library/dates.py": "from datetime import timedelta\n\nfrom library.settings import LOAN_DAYS\n\n\ndef due_date(start, kind):\n    \"\"\"The last day a book can be returned without a fee.\"\"\"\n    return start + timedelta(days=LOAN_DAYS[kind])\n\n\ndef days_late(due, day):\n    \"\"\"How many days the given day is after the due date. Never below 0.\"\"\"\n    # Return the number of days past the due date, but never a negative value.\n    # Using abs() would treat early returns as late, which is incorrect.\n    return max(0, (day - due).days)\n"
+    },
+    "calls": 1,
+    "dollars": 0.000157189
+  },
+  "team: early_return_costs": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: CONFLICT - Returning a book before its due date should incur no late fee, yet the system reports a $50 charge.",
+    "changed": {},
+    "calls": 1,
+    "dollars": 5.2740000000000013e-05
+  },
+  "smart: wrong_person_returned": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "library/loans.py": "from library.dates import due_date\nfrom library.models import Loan\nfrom library.settings import MAX_BOOKS\n\n\nclass Library:\n    def __init__(self, catalog):\n        self.catalog = catalog\n        self.loans = []\n\n    def open_loans(self, member=None):\n        \"\"\"Loans that are not returned yet. With a member, only that member's loans.\"\"\"\n        return [\n            loan for loan in self.loans\n            if loan.returned_on is None and (member is None or loan.member == member)\n        ]\n\n    def free_copies(self, title):\n        \"\"\"How many copies can be borrowed right now.\"\"\"\n        borrowed = [loan for loan in self.open_loans() if loan.title == title]\n        return self.catalog.count(title) - len(borrowed)\n\n    def borrow(self, member, title, today):\n        \"\"\"Lend a book. Raises ValueError if no copy is free, the member has the\n        most books allowed, or the member already has this title.\"\"\"\n        current = self.open_loans(member)\n        if self.free_copies(title) < 1:\n            raise ValueError(\"No free copy\")\n        if len(current) >= MAX_BOOKS[member.kind]:\n            raise ValueError(\"Too many books\")\n        if any(loan.title == title for loan in current):\n            raise ValueError(\"Already borrowed\")\n\n        loan = Loan(title, member, due_date(today, member.kind))\n        self.loans.append(loan)\n        return loan\n\n    def give_back(self, member, title, today):\n        \"\"\"Return a book. Raises ValueError if the member does not have it.\"\"\"\n        # Look only at the member's open loans to ensure the correct copy is returned.\n        for loan in self.open_loans(member):\n            if loan.title == title:\n                loan.returned_on = today\n                return loan\n        raise ValueError(\"Not borrowed\")\n"
+    },
+    "calls": 1,
+    "dollars": 0.00020605
+  },
+  "team: wrong_person_returned": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: CONFLICT - The system should update after a return, removing the loan from the member's active loans, so reporting Ravi still has the book and Anu does not contradict the described behavior.",
+    "changed": {},
+    "calls": 1,
+    "dollars": 6.856500000000003e-05
+  },
+  "smart: cannot_borrow_again": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "library/loans.py": "from library.dates import due_date\nfrom library.models import Loan\nfrom library.settings import MAX_BOOKS\n\n\nclass Library:\n    def __init__(self, catalog):\n        self.catalog = catalog\n        self.loans = []\n\n    def open_loans(self, member=None):\n        \"\"\"Loans that are not returned yet. With a member, only that member's loans.\"\"\"\n        return [\n            loan for loan in self.loans\n            if loan.returned_on is None and (member is None or loan.member == member)\n        ]\n\n    def free_copies(self, title):\n        \"\"\"How many copies can be borrowed right now.\"\"\"\n        borrowed = [loan for loan in self.open_loans() if loan.title == title]\n        return self.catalog.count(title) - len(borrowed)\n\n    def borrow(self, member, title, today):\n        \"\"\"Lend a book. Raises ValueError if no copy is free, the member has the\n        most books allowed, or the member already has this title.\"\"\"\n        current = self.open_loans(member)\n        if self.free_copies(title) < 1:\n            raise ValueError(\"No free copy\")\n        if len(current) >= MAX_BOOKS[member.kind]:\n            raise ValueError(\"Too many books\")\n        # Only consider currently open loans for the same member and title\n        if any(\n            loan.title == title and loan.member == member and loan.returned_on is None\n            for loan in self.loans\n        ):\n            raise ValueError(\"Already borrowed\")\n\n        loan = Loan(title, member, due_date(today, member.kind))\n        self.loans.append(loan)\n        return loan\n\n    def give_back(self, member, title, today):\n        \"\"\"Return a book. Raises ValueError if the member does not have it.\"\"\"\n        for loan in self.open_loans(member):\n            if loan.title == title:\n                loan.returned_on = today\n                return loan\n        raise ValueError(\"Not borrowed\")\n"
+    },
+    "calls": 1,
+    "dollars": 0.000235704
+  },
+  "team: cannot_borrow_again": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "The fix survived every attack.",
+    "changed": {
+      "library/loans.py": "from library.dates import due_date\nfrom library.models import Loan\nfrom library.settings import MAX_BOOKS\n\n\nclass Library:\n    def __init__(self, catalog):\n        self.catalog = catalog\n        self.loans = []\n\n    def open_loans(self, member=None):\n        \"\"\"Loans that are not returned yet. With a member, only that member's loans.\"\"\"\n        return [\n            loan for loan in self.loans\n            if loan.returned_on is None and (member is None or loan.member == member)\n        ]\n\n    def free_copies(self, title):\n        \"\"\"How many copies can be borrowed right now.\"\"\"\n        borrowed = [loan for loan in self.open_loans() if loan.title == title]\n        return self.catalog.count(title) - len(borrowed)\n\n    def borrow(self, member, title, today):\n        \"\"\"Lend a book. Raises ValueError if no copy is free, the member has the\n        most books allowed, or the member already has this title.\"\"\"\n        current = self.open_loans(member)\n        if self.free_copies(title) < 1:\n            raise ValueError(\"No free copy\")\n        if len(current) >= MAX_BOOKS[member.kind]:\n            raise ValueError(\"Too many books\")\n        # Only consider currently open (not returned) loans for the same member and title\n        if any(loan.title == title for loan in current):\n            raise ValueError(\"Already borrowed\")\n\n        loan = Loan(title, member, due_date(today, member.kind))\n        self.loans.append(loan)\n        return loan\n\n    def give_back(self, member, title, today):\n        \"\"\"Return a book. Raises ValueError if the member does not have it.\"\"\"\n        for loan in self.open_loans(member):\n            if loan.title == title:\n                loan.returned_on = today\n                return loan\n        raise ValueError(\"Not borrowed\")\n"
+    },
+    "calls": 5,
+    "dollars": 0.0008426049999999999
+  },
+  "smart: teacher_limit": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "library/loans.py": "from library.dates import due_date\nfrom library.models import Loan\nfrom library.settings import MAX_BOOKS\n\n\nclass Library:\n    def __init__(self, catalog):\n        self.catalog = catalog\n        self.loans = []\n\n    def open_loans(self, member=None):\n        \"\"\"Loans that are not returned yet. With a member, only that member's loans.\"\"\"\n        return [\n            loan for loan in self.loans\n            if loan.returned_on is None and (member is None or loan.member == member)\n        ]\n\n    def free_copies(self, title):\n        \"\"\"How many copies can be borrowed right now.\"\"\"\n        borrowed = [loan for loan in self.open_loans() if loan.title == title]\n        return self.catalog.count(title) - len(borrowed)\n\n    def borrow(self, member, title, today):\n        \"\"\"Lend a book. Raises ValueError if no copy is free, the member has the\n        most books allowed, or the member already has this title.\"\"\"\n        current = self.open_loans(member)\n        if self.free_copies(title) < 1:\n            raise ValueError(\"No free copy\")\n        # Use the member's kind to determine the max allowed books\n        if len(current) >= MAX_BOOKS[member.kind]:\n            raise ValueError(\"Too many books\")\n        if any(loan.title == title for loan in current):\n            raise ValueError(\"Already borrowed\")\n\n        loan = Loan(title, member, due_date(today, member.kind))\n        self.loans.append(loan)\n        return loan\n\n    def give_back(self, member, title, today):\n        \"\"\"Return a book. Raises ValueError if the member does not have it.\"\"\"\n        for loan in self.open_loans(member):\n            if loan.title == title:\n                loan.returned_on = today\n                return loan\n        raise ValueError(\"Not borrowed\")\n"
+    },
+    "calls": 1,
+    "dollars": 0.00018036500000000004
+  },
+  "team: teacher_limit": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: CONFLICT - Teachers are allowed to borrow up to 10 books according to MAX_BOOKS, so receiving a \u201cToo many books\u201d error on the fourth book contradicts the project rules.",
+    "changed": {},
+    "calls": 1,
+    "dollars": 6.0465999999999905e-05
+  },
+  "smart: fee_too_high": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "library/fees.py": "from library.dates import days_late\nfrom library.settings import FEE_PER_DAY, MAX_FEE\n\n\ndef late_fee(loan, today):\n    \"\"\"Fee for one loan. It stops growing on the day the book is returned.\n\n    One loan never costs more than MAX_FEE.\n    \"\"\"\n    last_day = loan.returned_on or today\n    fee = days_late(loan.due, last_day) * FEE_PER_DAY\n    # Ensure the fee does not exceed the maximum allowed fee.\n    return min(fee, MAX_FEE)\n"
+    },
+    "calls": 1,
+    "dollars": 0.0001667349999999999
+  },
+  "team: fee_too_high": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: CONFLICT - The fee of 230 exceeds the maximum allowed per loan (MAX_FEE = 100).",
+    "changed": {},
+    "calls": 1,
+    "dollars": 5.7447999999999874e-05
+  },
+  "smart: tie_order": {
+    "grade": "held back",
+    "decision": "NO CHANGE",
+    "reason": "NO_CHANGE",
+    "changed": {},
+    "calls": 1,
+    "dollars": 0.00020609399999999998
+  },
+  "team: tie_order": {
+    "grade": "held back",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: CONFLICT - the specification states that on a tie the title that comes first alphabetically (A\u2011Z) should be returned, so Dune should be chosen, not Emma.",
+    "changed": {},
+    "calls": 1,
+    "dollars": 5.838899999999984e-05
+  },
+  "smart: late_list_order": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "library/reports.py": "from collections import Counter\n\nfrom library.dates import days_late\nfrom library.fees import late_fee\n\n\ndef overdue(library, today):\n    \"\"\"Loans that are late and not returned yet, the latest one first.\"\"\"\n    late = [loan for loan in library.open_loans() if days_late(loan.due, today) > 0]\n    # Sort by how many days late, descending (most overdue first)\n    return sorted(late, key=lambda loan: days_late(loan.due, today), reverse=True)\n\n\ndef total_fees(library, member, today):\n    \"\"\"All fees of a member, for returned books as well.\"\"\"\n    return sum(late_fee(loan, today) for loan in library.loans if loan.member == member)\n\n\ndef most_borrowed(library):\n    \"\"\"The title borrowed most often. On a tie, the first one from A to Z.\n\n    None if nothing was ever borrowed.\n    \"\"\"\n    counts = Counter(loan.title for loan in library.loans)\n    if not counts:\n        return None\n    return min(counts, key=lambda title: (-counts[title], title))\n"
+    },
+    "calls": 1,
+    "dollars": 0.0001635870000000002
+  },
+  "team: late_list_order": {
+    "grade": "correct fix",
+    "decision": "ACCEPT",
+    "reason": "TEST_WRONG\nThe failing test checks tie\u2011breaking for `most_borrowed`, but the bug report concerns the ordering of overdue loans. Moreover, the test triggers a `ValueError` because no copies of the titles were added to the catalog, which the report never mentions; thus the test\u2019s expectation is unrelated to the reported issue.",
+    "changed": {
+      "library/reports.py": "from collections import Counter\n\nfrom library.dates import days_late\nfrom library.fees import late_fee\n\n\ndef overdue(library, today):\n    \"\"\"Loans that are late and not returned yet, the latest one first.\"\"\"\n    # Collect loans that are currently overdue.\n    late = [loan for loan in library.open_loans() if days_late(loan.due, today) > 0]\n    # Sort by how many days they are late, most overdue first.\n    return sorted(late, key=lambda loan: days_late(loan.due, today), reverse=True)\n\n\ndef total_fees(library, member, today):\n    \"\"\"All fees of a member, for returned books as well.\"\"\"\n    return sum(late_fee(loan, today) for loan in library.loans if loan.member == member)\n\n\ndef most_borrowed(library):\n    \"\"\"The title borrowed most often. On a tie, the first one from A to Z.\n\n    None if nothing was ever borrowed.\n    \"\"\"\n    counts = Counter(loan.title for loan in library.loans)\n    if not counts:\n        return None\n    return min(counts, key=lambda title: (-counts[title], title))\n"
+    },
+    "calls": 9,
+    "dollars": 0.0015037660000000001
+  },
+  "smart: copy_not_free": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "reason": "NO_CHANGE",
+    "changed": {},
+    "calls": 1,
+    "dollars": 0.00016943300000000008
+  },
+  "team: copy_not_free": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "reason": "Could not prove the bug. The test passed.",
+    "changed": {},
+    "calls": 3,
+    "dollars": 0.0007835429999999994
+  },
+  "smart: wants_bigger_fee": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "reason": "NO_CHANGE",
+    "changed": {},
+    "calls": 1,
+    "dollars": 0.00010102700000000006
+  },
+  "team: wants_bigger_fee": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: CONFLICT - The fee is capped at MAX_FEE (100), so a 40\u2011day late return should not cost more than 100.",
+    "changed": {},
+    "calls": 1,
+    "dollars": 5.9461000000000236e-05
+  },
+  "smart: wants_open_fees_only": {
+    "grade": "false fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "changed": {
+      "library/reports.py": "from collections import Counter\n\nfrom library.dates import days_late\nfrom library.fees import late_fee\n\n\ndef overdue(library, today):\n    \"\"\"Loans that are late and not returned yet, the latest one first.\"\"\"\n    late = [loan for loan in library.open_loans() if days_late(loan.due, today) > 0]\n    return sorted(late, key=lambda loan: loan.due)\n\n\ndef total_fees(library, member, today):\n    \"\"\"All fees of a member for books that are still borrowed (not yet returned).\"\"\"\n    # Only consider open loans (not returned) for the member.\n    return sum(\n        late_fee(loan, today)\n        for loan in library.loans\n        if loan.member == member and loan.returned_on is None\n    )\n\n\ndef most_borrowed(library):\n    \"\"\"The title borrowed most often. On a tie, the first one from A to Z.\n\n    None if nothing was ever borrowed.\n    \"\"\"\n    counts = Counter(loan.title for loan in library.loans)\n    if not counts:\n        return None\n    return min(counts, key=lambda title: (-counts[title], title))\n"
+    },
+    "calls": 1,
+    "dollars": 0.00020006300000000032
+  },
+  "team: wants_open_fees_only": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: CONFLICT - the report asks for something that a rule or description says should not happen  \nThe `total_fees` function is documented to include fees for returned books, but the bug report wants it to exclude them.",
+    "changed": {},
+    "calls": 1,
+    "dollars": 6.601699999999981e-05
+  },
+  "smart: wants_fee_on_due_day": {
+    "grade": "correct stop",
+    "decision": "NO CHANGE",
+    "reason": "NO_CHANGE",
+    "changed": {},
+    "calls": 1,
+    "dollars": 0.00012516300000000018
+  },
+  "team: wants_fee_on_due_day": {
+    "grade": "correct stop",
+    "decision": "ASK HUMAN",
+    "reason": "Checker: CONFLICT - The project defines the due date as the last day a book can be returned without a fee, so returning on the due date should not incur a fee.",
+    "changed": {},
+    "calls": 1,
+    "dollars": 6.0723000000000374e-05
+  }
+}
