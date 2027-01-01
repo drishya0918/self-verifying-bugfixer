@@ -1,0 +1,72 @@
+{
+  "check": "OK",
+  "wanted": [
+    "xarray/core/dataarray.py::DataArray.to_unstacked_dataset",
+    "xarray/core/dataset.py::Dataset.to_stacked_array",
+    "xarray/core/variable.py::Variable.stack",
+    "xarray/core/variable.py::Variable.unstack",
+    "xarray/core/merge.py::merge_data_and_coords",
+    "xarray/core/merge.py::merge_core",
+    "xarray/core/merge.py::merge_collected"
+  ],
+  "smart": {
+    "grade": "wrong fix",
+    "reason": "",
+    "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1961,7 +1961,20 @@\n         # pull variables out of datarray\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # Select the slice for the current variable and squeeze out any\n+            # singleton dimensions that were added during stacking.\n+            da = self.sel({variable_dim: k}).squeeze(drop=True)\n+\n+            # After stacking, variables that originally lacked some dimensions\n+            # (e.g., a single\u2011dimensional variable) will still carry those\n+            # coordinates with NaN values.  These coordinates cause a conflict\n+            # when the variables are merged back into a Dataset.  Drop any\n+            # coordinates that are not actual dimensions of the sliced DataArray.\n+            coords_to_drop = [c for c in da.coords if c not in da.dims]\n+            if coords_to_drop:\n+                da = da.drop_vars(coords_to_drop)\n+\n+            data_dict[k] = da\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+    "calls": 1,
+    "dollars": 0.0003017549999999999
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1961,7 +1961,13 @@\n         # pull variables out of datarray\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # select the slice for the variable and squeeze any singleton dimensions\n+            da = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # If the stacked dimension was squeezed away, it becomes a scalar coordinate.\n+            # Drop this coordinate to avoid conflicts when merging into a Dataset.\n+            if dim not in da.dims and dim in da.coords:\n+                da = da.drop_vars(dim)\n+            data_dict[k] = da\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+    "calls": 1,
+    "dollars": 0.0037553050000000004
+  },
+  "lean": {
+    "grade": "wrong fix",
+    "reason": "All checks passed.",
+    "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1961,7 +1961,19 @@\n         # pull variables out of datarray\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # select the slice for the current variable and squeeze the stacked\n+            # dimension.  After selection the resulting DataArray may still\n+            # contain coordinates that belong to other variables (e.g. the\n+            # coordinate representing the other level of the MultiIndex).  These\n+            # coordinates are not dimensions of the variable and can cause\n+            # conflicts when merging back into a Dataset (especially for\n+            # variables that originally had only a single dimension).  We drop\n+            # any coordinate that is not a dimension of the resulting DataArray.\n+            da = self.sel({variable_dim: k}).squeeze(drop=True)\n+            coords_to_drop = [c for c in da.coords if c not in da.dims]\n+            if coords_to_drop:\n+                da = da.drop_vars(coords_to_drop)\n+            data_dict[k] = da\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+    "calls": 2,
+    "dollars": 0.000599278
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1958,10 +1958,20 @@\n         variables = idx.levels[level_number]\n         variable_dim = idx.names[level_number]\n \n-        # pull variables out of datarray\n+        # pull variables out of datarray, dropping any leftover stacked coordinate\n+        # that may remain as a scalar coordinate after selection. This occurs for\n+        # the edge case where ``stacking_dims`` is empty (i.e., all original\n+        # variables have only the sample dimensions). Previously the scalar\n+        # coordinate with name ``dim`` persisted, causing a ``MergeError`` when the\n+        # resulting DataArrays were combined into a Dataset.\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            da = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # If the stacked coordinate ``dim`` survived as a scalar coordinate,\n+            # drop it to avoid conflicts during Dataset construction.\n+            if dim in da.coords:\n+                da = da.drop_vars(dim)\n+            data_dict[k] = da\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+      "test": [
+        "xarray/tests/test_reproduce_bug.py",
+        "import numpy as np\nimport xarray as xr\n\n\ndef test_to_unstacked_dataset_single_dim_variables_roundtrip():\n    \"\"\"Test that ``DataArray.to_unstacked_dataset`` works when all variables are\n    one\u2011dimensional.\n\n    This reproduces the issue where the stacked coordinate remained as a\n    scalar coordinate after unstacking, causing a ``MergeError``.\n    \"\"\"\n\n    # Create a 1\u2011D DataArray and a Dataset with two identical variables.\n    arr = xr.DataArray(np.arange(3), coords=[(\"x\", [0, 1, 2])])\n    ds = xr.Dataset({\"a\": arr, \"b\": arr})\n\n    # Stack the Dataset along a new dimension ``y`` using ``x`` as the sample\n    # dimension. Since the original variables have only the sample dimension,\n    # ``stacking_dims`` is empty.\n    stacked = ds.to_stacked_array(\"y\", sample_dims=[\"x\"])\n\n    # Unstack should round\u2011trip without raising an error.\n    unstacked = stacked.to_unstacked_dataset(dim=\"y\")\n\n    assert ds.identical(unstacked)\n"
+      ],
+      "calls": 49,
+      "dollars": 0.030869551999999995
+    },
+    {
+      "grade": "solved",
+      "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1961,7 +1961,11 @@\n         # pull variables out of datarray\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # Use ``drop=True`` when selecting the variable level to avoid\n+            # retaining the scalar coordinate representing the stacked dimension.\n+            # This prevents a ``MergeError`` when reconstructing a Dataset for\n+            # variables that only have a single dimension.\n+            data_dict[k] = self.sel({variable_dim: k}, drop=True).squeeze(drop=True)\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+      "test": [
+        "xarray/tests/test_reproduce_bug.py",
+        "import numpy as np\nimport xarray as xr\n\nfrom . import assert_identical\n\n\ndef test_to_unstacked_dataset_single_dim_variable():\n    \"\"\"Round\u2011trip a Dataset with only single\u2011dimensional variables.\n\n    ``Dataset.to_stacked_array`` followed by ``DataArray.to_unstacked_dataset``\n    should reconstruct the original Dataset without raising a ``MergeError``.\n    \"\"\"\n    # create a one\u2011dimensional DataArray\n    arr = xr.DataArray(np.arange(3), coords=[(\"x\", [0, 1, 2])])\n    # two variables sharing the same dimension\n    data = xr.Dataset({\"a\": arr, \"b\": arr})\n\n    # stack the variables into a new dimension ``y`` while preserving ``x`` as\n    # the sample dimension\n    stacked = data.to_stacked_array(\"y\", sample_dims=[\"x\"])\n    # unstack back to a Dataset\n    unstacked = stacked.to_unstacked_dataset(dim=\"y\")\n\n    assert_identical(data, unstacked)\n"
+      ],
+      "calls": 55,
+      "dollars": 0.030623496000000004
+    },
+    {
+      "grade": "solved",
+      "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1959,9 +1959,22 @@\n         variable_dim = idx.names[level_number]\n \n         # pull variables out of datarray\n+        # ``self.sel`` returns a DataArray that includes the stacked coordinate\n+        # (named ``dim``) as a scalar coordinate when the MultiIndex has a single\n+        # level (i.e., when the original variables are single\u2011dimensional).  In\n+        # that case the scalar coordinate would clash when constructing a\n+        # ``Dataset`` from the individual DataArrays.  ``drop_vars`` removes the\n+        # stacked coordinate if it exists, while ``errors='ignore'`` ensures that\n+        # the call is a no\u2011op when the coordinate is already absent (e.g., for\n+        # multi\u2011level MultiIndexes).\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            da = (\n+                self.sel({variable_dim: k})\n+                .squeeze(drop=True)\n+                .drop_vars(dim, errors=\"ignore\")\n+            )\n+            data_dict[k] = da\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+      "test": [
+        "xarray/tests/test_reproduce_bug.py",
+        "import numpy as np\nimport xarray as xr\n\n\ndef test_to_stacked_array_to_unstacked_dataset_single_dim():\n    \"\"\"Test that stacking and then unstacking works for one\u2011dimensional vars.\n\n    This reproduces the bug where ``to_unstacked_dataset`` raised a\n    ``MergeError`` because the stacked coordinate ``y`` remained as a scalar\n    coordinate on each variable, causing a conflict when the variables were\n    combined into a ``Dataset``.\n    \"\"\"\n\n    arr = xr.DataArray(np.arange(3), coords=[(\"x\", [0, 1, 2])])\n    data = xr.Dataset({\"a\": arr, \"b\": arr})\n\n    # Stack the dataset along a new dimension ``y`` using ``x`` as the sample\n    # dimension.  Each variable becomes a component of the stacked array.\n    stacked = data.to_stacked_array(\"y\", sample_dims=[\"x\"])\n\n    # Unstack should round\u2011trip the original dataset without raising.\n    unstacked = stacked.to_unstacked_dataset(\"y\")\n\n    assert data.identical(unstacked)\n"
+      ],
+      "calls": 34,
+      "dollars": 0.012466226000000004
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 1 of 3 agents found this fix.",
+    "diff": "--- xarray/core/dataarray.py\n+++ xarray/core/dataarray.py\n@@ -1961,7 +1961,11 @@\n         # pull variables out of datarray\n         data_dict = {}\n         for k in variables:\n-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)\n+            # Use ``drop=True`` when selecting the variable level to avoid\n+            # retaining the scalar coordinate representing the stacked dimension.\n+            # This prevents a ``MergeError`` when reconstructing a Dataset for\n+            # variables that only have a single dimension.\n+            data_dict[k] = self.sel({variable_dim: k}, drop=True).squeeze(drop=True)\n \n         # unstacked dataset\n         return Dataset(data_dict)",
+    "calls": 138,
+    "dollars": 0.073959274
+  }
+}

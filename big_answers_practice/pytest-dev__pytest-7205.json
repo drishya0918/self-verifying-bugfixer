@@ -1,0 +1,62 @@
+{
+  "check": "OK",
+  "wanted": [
+    "src/_pytest/setuponly.py::_show_fixture_action",
+    "src/_pytest/setuponly.py::pytest_fixture_setup",
+    "src/_pytest/fixtures.py::FixtureDef",
+    "src/_pytest/_io/saferepr.py::saferepr",
+    "src/_pytest/_io/saferepr.py::SafeRepr.repr",
+    "src/_pytest/fixtures.py::FixtureRequest._fillfixtures"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -66,7 +66,9 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # Use saferepr to avoid BytesWarning when the parameter is a bytes instance.\n+        from _pytest._io.saferepr import saferepr\n+        tw.write(\"[{}]\".format(saferepr(fixturedef.cached_param)))\n \n     tw.flush()\n ",
+    "calls": 1,
+    "dollars": 0.00019043499999999997
+  },
+  "think": {
+    "grade": "wrong fix",
+    "reason": "",
+    "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -1,4 +1,5 @@\n import pytest\n+from _pytest._io.saferepr import saferepr\n \n \n def pytest_addoption(parser):\n@@ -66,7 +67,11 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        param = fixturedef.cached_param\n+        if isinstance(param, bytes):\n+            tw.write(\"[{}]\".format(saferepr(param)))\n+        else:\n+            tw.write(\"[{}]\".format(param))\n \n     tw.flush()\n ",
+    "calls": 2,
+    "dollars": 0.024485592
+  },
+  "lean": {
+    "grade": "wrong fix",
+    "reason": "All checks passed.",
+    "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -66,7 +66,15 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # Use a safe representation for bytes parameters to avoid BytesWarning,\n+        # while keeping the original formatting for other types (e.g. strings).\n+        param = fixturedef.cached_param\n+        if isinstance(param, (bytes, bytearray)):\n+            from _pytest._io.saferepr import saferepr\n+            param_str = saferepr(param)\n+        else:\n+            param_str = str(param)\n+        tw.write(\"[{}]\".format(param_str))\n \n     tw.flush()\n ",
+    "calls": 4,
+    "dollars": 0.0011140350000000028
+  },
+  "agents": [
+    {
+      "grade": "wrong fix",
+      "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -1,4 +1,5 @@\n import pytest\n+from _pytest._io.saferepr import saferepr\n \n \n def pytest_addoption(parser):\n@@ -66,7 +67,17 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # ``cached_param`` may be a ``bytes`` instance which raises a\n+        # ``BytesWarning`` when converted to ``str`` under the ``-bb`` flag.\n+        # For bytes we use ``saferepr`` to obtain a safe string representation.\n+        # For all other types we preserve the original behaviour (which uses\n+        # ``str()``) to keep existing output formatting unchanged.\n+        param = fixturedef.cached_param\n+        if isinstance(param, (bytes, bytearray)):\n+            param_repr = saferepr(param)\n+        else:\n+            param_repr = param\n+        tw.write(\"[{}]\".format(param_repr))\n \n     tw.flush()\n ",
+      "test": null,
+      "calls": 46,
+      "dollars": 0.030024460000000006
+    },
+    {
+      "grade": "wrong fix",
+      "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -66,7 +66,13 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # Use ``repr`` for bytes to avoid BytesWarning, otherwise rely on the original string conversion.\n+        param = fixturedef.cached_param\n+        if isinstance(param, (bytes, bytearray)):\n+            param_repr = repr(param)\n+        else:\n+            param_repr = param\n+        tw.write(\"[{}]\".format(param_repr))\n \n     tw.flush()\n ",
+      "test": null,
+      "calls": 45,
+      "dollars": 0.030480347999999997
+    },
+    {
+      "grade": "wrong fix",
+      "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -66,7 +66,14 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # Use a safe representation for bytes parameters to avoid BytesWarning.\n+        # For non-bytes values we keep the original behaviour (implicit str conversion).\n+        param = fixturedef.cached_param\n+        if isinstance(param, (bytes, bytearray)):\n+            # ``repr`` on a bytes object does not trigger a BytesWarning and\n+            # yields a useful representation like \"b'hello'\".\n+            param = repr(param)\n+        tw.write(\"[{}]\".format(param))\n \n     tw.flush()\n ",
+      "test": null,
+      "calls": 48,
+      "dollars": 0.030330980000000007
+    }
+  ],
+  "team": {
+    "grade": "wrong fix",
+    "reason": "Passed 0 of 0 tests that show the bug. 1 of 3 agents found this fix.",
+    "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -66,7 +66,13 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # Use ``repr`` for bytes to avoid BytesWarning, otherwise rely on the original string conversion.\n+        param = fixturedef.cached_param\n+        if isinstance(param, (bytes, bytearray)):\n+            param_repr = repr(param)\n+        else:\n+            param_repr = param\n+        tw.write(\"[{}]\".format(param_repr))\n \n     tw.flush()\n ",
+    "calls": 139,
+    "dollars": 0.09083578800000001
+  }
+}

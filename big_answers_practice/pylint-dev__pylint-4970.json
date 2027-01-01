@@ -1,0 +1,63 @@
+{
+  "check": "OK",
+  "wanted": [
+    "pylint/checkers/similar.py::hash_lineset",
+    "pylint/checkers/similar.py::Similar.__init__",
+    "pylint/checkers/similar.py::Similar._compute_sims",
+    "pylint/checkers/similar.py::SimilarChecker.set_option",
+    "pylint/checkers/similar.py::SimilarChecker.close",
+    "pylint/checkers/similar.py::report_similarities",
+    "pylint/config/option.py::_validate"
+  ],
+  "smart": {
+    "grade": "wrong fix",
+    "reason": "",
+    "diff": "--- pylint/checkers/similar.py\n+++ pylint/checkers/similar.py\n@@ -830,6 +830,11 @@\n \n     def close(self):\n         \"\"\"compute and display similarities on closing (i.e. end of parsing)\"\"\"\n+        # If the similarity threshold is set to 0 we consider the check disabled.\n+        # In that case we simply skip the duplicate detection logic.\n+        if self.min_lines == 0:\n+            return\n+\n         total = sum(len(lineset) for lineset in self.linesets)\n         duplicated = 0\n         stats = self.stats",
+    "calls": 1,
+    "dollars": 0.00028748700000000006
+  },
+  "think": {
+    "grade": "wrong fix",
+    "reason": "",
+    "diff": "--- pylint/checkers/similar.py\n+++ pylint/checkers/similar.py\n@@ -830,6 +830,12 @@\n \n     def close(self):\n         \"\"\"compute and display similarities on closing (i.e. end of parsing)\"\"\"\n+        # If min_lines is set to 0, disable duplicate detection\n+        if self.min_lines == 0:\n+            # Ensure stats are set to zero\n+            self.stats[\"nb_duplicated_lines\"] = 0\n+            self.stats[\"percent_duplicated_lines\"] = 0.0\n+            return\n         total = sum(len(lineset) for lineset in self.linesets)\n         duplicated = 0\n         stats = self.stats",
+    "calls": 1,
+    "dollars": 0.010783457
+  },
+  "lean": {
+    "grade": "wrong fix",
+    "reason": "Broke nothing, but the new test never passed.",
+    "diff": "--- pylint/checkers/similar.py\n+++ pylint/checkers/similar.py\n@@ -830,6 +830,20 @@\n \n     def close(self):\n         \"\"\"compute and display similarities on closing (i.e. end of parsing)\"\"\"\n+        # If the minimum similarity lines is set to 0, the duplicate\u2011code\n+        # check should be completely disabled.  In that case we avoid\n+        # generating any messages or statistics and tell the reporter to\n+        # skip all output.\n+        if getattr(self, \"min_lines\", None) == 0:\n+            # Disable reporter output (BaseReporter checks the ``disable`` flag)\n+            if hasattr(self, \"linter\") and hasattr(self.linter, \"reporter\"):\n+                self.linter.reporter.disable = True\n+            # Ensure stats report the zero values expected by the framework.\n+            stats = self.stats\n+            stats[\"nb_duplicated_lines\"] = 0\n+            stats[\"percent_duplicated_lines\"] = 0.0\n+            return\n+\n         total = sum(len(lineset) for lineset in self.linesets)\n         duplicated = 0\n         stats = self.stats",
+    "calls": 4,
+    "dollars": 0.0014898140000000008
+  },
+  "agents": [
+    {
+      "grade": "no fix",
+      "diff": "",
+      "test": null,
+      "calls": 50,
+      "dollars": 0.03096449400000001
+    },
+    {
+      "grade": "no fix",
+      "diff": "",
+      "test": null,
+      "calls": 46,
+      "dollars": 0.03107181250000001
+    },
+    {
+      "grade": "no fix",
+      "diff": "",
+      "test": null,
+      "calls": 44,
+      "dollars": 0.030761832
+    }
+  ],
+  "team": {
+    "grade": "no fix",
+    "reason": "No agent found a fix.",
+    "diff": "",
+    "calls": 140,
+    "dollars": 0.09279813850000002
+  }
+}
