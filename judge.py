@@ -25,7 +25,7 @@ def judge(code, report, result, details):
     if result == "passed":
         return "ACCEPT", "The fix survived every attack."
     if result == "error":
-        return "ASK HUMAN", "The attack tests could not run."
+        return "ASK HUMAN", f"The attack tests could not run:\n{details[-800:]}"
 
     task = f"Bug report:\n{report}\n\nFixed code:\n{code}\n\nFailed tests:\n{details}"
     votes = []
