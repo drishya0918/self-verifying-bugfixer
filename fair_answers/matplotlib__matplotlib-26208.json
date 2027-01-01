@@ -1,0 +1,31 @@
+{
+  "check": "OK",
+  "wanted": [
+    "lib/matplotlib/stackplot.py::stackplot",
+    "lib/matplotlib/axes/_base.py::_AxesBase.twinx"
+  ],
+  "smart": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- lib/matplotlib/stackplot.py\n+++ lib/matplotlib/stackplot.py\n@@ -115,7 +115,12 @@\n     coll = axes.fill_between(x, first_line, stack[0, :],\n                              facecolor=next(colors), label=next(labels, None),\n                              **kwargs)\n-    coll.sticky_edges.y[:] = [0]\n+    # Ensure the baseline includes zero without mutating shared sticky edge arrays.\n+    # Previously we modified the existing array in\u2011place which could affect other\n+    # collections and lead to invalid data limits (e.g. \u00b1inf) when axes are\n+    # combined via twinx.  Setting a new array isolates the change to this\n+    # collection only.\n+    coll.sticky_edges.y = np.array([0., 0.])\n     r = [coll]\n \n     # Color between array i-1 and array i",
+    "calls": 1,
+    "dollars": 0.00036414
+  },
+  "lean": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but the new test never passed.",
+    "diff": "--- lib/matplotlib/stackplot.py\n+++ lib/matplotlib/stackplot.py\n@@ -115,7 +115,18 @@\n     coll = axes.fill_between(x, first_line, stack[0, :],\n                              facecolor=next(colors), label=next(labels, None),\n                              **kwargs)\n-    coll.sticky_edges.y[:] = [0]\n+    # Preserve only the lower y\u2011edge (set to 0) while leaving the upper edge\n+    # untouched.  In newer Matplotlib versions ``sticky_edges.y`` is an\n+    # ``_XYPair`` where the lower and upper values are stored in a mutable\n+    # sequence ``y``.  Directly assigning via slicing may fail, so we set the\n+    # first element explicitly and fall back to the old slice assignment for\n+    # older releases.\n+    try:\n+        # Newer Matplotlib: ``y`` is a mutable sequence (list/array)\n+        coll.sticky_edges.y[0] = 0\n+    except Exception:\n+        # Older Matplotlib: slice assignment works\n+        coll.sticky_edges.y[:] = [0]\n     r = [coll]\n \n     # Color between array i-1 and array i",
+    "calls": 4,
+    "dollars": 0.000899922
+  },
+  "plus": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but the new test never passed.",
+    "diff": "--- lib/matplotlib/stackplot.py\n+++ lib/matplotlib/stackplot.py\n@@ -115,7 +115,8 @@\n     coll = axes.fill_between(x, first_line, stack[0, :],\n                              facecolor=next(colors), label=next(labels, None),\n                              **kwargs)\n-    coll.sticky_edges.y[:] = [0]\n+    # Ensure both y\u2011edges are set to zero to keep data limits finite.\n+    coll.sticky_edges.y[:] = [0, 0]\n     r = [coll]\n \n     # Color between array i-1 and array i",
+    "calls": 13,
+    "dollars": 0.0029167270000000005
+  }
+}

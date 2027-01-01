@@ -1,0 +1,35 @@
+{
+  "check": "OK",
+  "wanted": [
+    "lib/matplotlib/figure.py::Figure.__setstate__",
+    "lib/matplotlib/figure.py::Figure.__init__",
+    "lib/matplotlib/figure.py::Figure.set_dpi",
+    "lib/matplotlib/figure.py::Figure.get_dpi",
+    "lib/matplotlib/backends/backend_macosx.py::FigureCanvasMac.__init__",
+    "lib/matplotlib/backends/backend_macosx.py::FigureCanvasMac.resize"
+  ],
+  "smart": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- lib/matplotlib/figure.py\n+++ lib/matplotlib/figure.py\n@@ -3033,6 +3033,19 @@\n         return state\n \n     def __setstate__(self, state):\n+        \"\"\"\n+        Restore a pickled Figure.\n+\n+        The original implementation recreated the canvas via\n+        ``FigureCanvasBase(self)`` which, on macOS with Retina displays,\n+        caused the figure DPI to be multiplied by the device pixel ratio\n+        each time the figure was unpickled.  This resulted in the DPI\n+        doubling on each load (e.g. 200 \u2192 400 \u2192 800 \u2026) and eventually an\n+        ``OverflowError`` when the size became too large.\n+\n+        To avoid this, we now preserve the original DPI value, recreate the\n+        canvas, and then explicitly reset the DPI to the stored value.\n+        \"\"\"\n         version = state.pop('__mpl_version__')\n         restore_to_pylab = state.pop('_restore_to_pylab', False)\n \n@@ -3041,10 +3054,19 @@\n                 f\"This figure was saved with matplotlib version {version} and \"\n                 f\"is unlikely to function correctly.\")\n \n+        # Preserve the original DPI before we replace the __dict__.\n+        original_dpi = state.get('_dpi', mpl.rcParams['figure.dpi'])\n+\n         self.__dict__ = state\n \n-        # re-initialise some of the unstored state information\n+        # Re\u2011initialise some of the unstored state information.\n+        # This creates a new canvas appropriate for the current backend.\n         FigureCanvasBase(self)  # Set self.canvas.\n+\n+        # After recreating the canvas, explicitly restore the DPI to the\n+        # value that was stored in the pickled state.  Using ``set_dpi``\n+        # ensures that all related transforms are recomputed.\n+        self.set_dpi(original_dpi)\n \n         if restore_to_pylab:\n             # lazy import to avoid circularity",
+    "calls": 1,
+    "dollars": 0.000592881
+  },
+  "lean": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but no test shows the bug.",
+    "diff": "--- lib/matplotlib/backends/backend_macosx.py\n+++ lib/matplotlib/backends/backend_macosx.py\n@@ -37,6 +37,21 @@\n \n     def __init__(self, figure):\n         super().__init__(figure=figure)\n+        # NOTE: On macOS Retina displays the underlying _macosx.FigureCanvas\n+        # implementation multiplies the figure DPI by the device pixel ratio\n+        # (typically 2).  This is appropriate when creating a fresh Figure, but\n+        # when a Figure is restored from a pickle the DPI is already the correct\n+        # value.  The multiplication therefore leads to the DPI being doubled\n+        # on each unpickle, eventually causing overflow errors.\n+        #\n+        # To keep the behaviour consistent with other backends and with the\n+        # original Figure, we undo the automatic scaling here.\n+        if getattr(self, \"device_pixel_ratio\", None):\n+            # ``device_pixel_ratio`` is the factor by which the DPI was scaled.\n+            # Divide back to restore the original DPI.\n+            figure.dpi = figure.dpi / self.device_pixel_ratio\n+            # Also update the internal transform that depends on DPI.\n+            figure.dpi_scale_trans = figure.dpi_scale_trans.scale(1 / self.device_pixel_ratio)\n         self._draw_pending = False\n         self._is_drawing = False\n ",
+    "calls": 3,
+    "dollars": 0.001304736
+  },
+  "plus": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but no test shows the bug.",
+    "diff": "--- lib/matplotlib/figure.py\n+++ lib/matplotlib/figure.py\n@@ -3044,7 +3044,9 @@\n         self.__dict__ = state\n \n         # re-initialise some of the unstored state information\n-        FigureCanvasBase(self)  # Set self.canvas.\n+        # The canvas cannot be pickled, so we clear the reference.\n+        # It will be recreated by the backend when needed.\n+        self.canvas = None\n \n         if restore_to_pylab:\n             # lazy import to avoid circularity",
+    "calls": 8,
+    "dollars": 0.0030333130000000006
+  }
+}

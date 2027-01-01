@@ -1,0 +1,37 @@
+{
+  "check": "OK",
+  "wanted": [
+    "sklearn/ensemble/voting.py::VotingClassifier.fit",
+    "sklearn/ensemble/voting.py::_parallel_fit_estimator",
+    "sklearn/ensemble/voting.py::_BaseVoting._weights_not_none",
+    "sklearn/ensemble/voting.py::_BaseVoting.named_estimators",
+    "sklearn/ensemble/voting.py::VotingClassifier._collect_probas",
+    "sklearn/ensemble/voting.py::VotingClassifier._predict_proba",
+    "sklearn/utils/validation.py::has_fit_parameter",
+    "sklearn/base.py::BaseEstimator.set_params"
+  ],
+  "smart": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- sklearn/ensemble/voting.py\n+++ sklearn/ensemble/voting.py\n@@ -77,7 +77,10 @@\n                              % (len(self.weights), len(self.estimators)))\n \n         if sample_weight is not None:\n+            # Only check estimators that are not None for sample_weight support\n             for name, step in self.estimators:\n+                if step is None:\n+                    continue\n                 if not has_fit_parameter(step, 'sample_weight'):\n                     raise ValueError('Underlying estimator \\'%s\\' does not'\n                                      ' support sample weights.' % name)",
+    "calls": 1,
+    "dollars": 0.00042549700000000005
+  },
+  "lean": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but the new test never passed.",
+    "diff": "--- sklearn/ensemble/voting.py\n+++ sklearn/ensemble/voting.py\n@@ -77,7 +77,12 @@\n                              % (len(self.weights), len(self.estimators)))\n \n         if sample_weight is not None:\n+            # Verify that each *non\u2011None* estimator supports sample_weight.\n+            # ``step`` can be ``None`` when an estimator has been removed via\n+            # ``set_params(...=None)``; in that case we simply skip the check.\n             for name, step in self.estimators:\n+                if step is None:\n+                    continue\n                 if not has_fit_parameter(step, 'sample_weight'):\n                     raise ValueError('Underlying estimator \\'%s\\' does not'\n                                      ' support sample weights.' % name)",
+    "calls": 4,
+    "dollars": 0.0014384735000000002
+  },
+  "plus": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- sklearn/ensemble/voting.py\n+++ sklearn/ensemble/voting.py\n@@ -78,6 +78,8 @@\n \n         if sample_weight is not None:\n             for name, step in self.estimators:\n+                if step is None:\n+                    continue\n                 if not has_fit_parameter(step, 'sample_weight'):\n                     raise ValueError('Underlying estimator \\'%s\\' does not'\n                                      ' support sample weights.' % name)",
+    "calls": 5,
+    "dollars": 0.0028330740000000005
+  }
+}

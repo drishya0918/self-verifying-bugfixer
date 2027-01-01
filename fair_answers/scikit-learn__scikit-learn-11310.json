@@ -1,0 +1,30 @@
+{
+  "check": "OK",
+  "wanted": [
+    "sklearn/model_selection/_search.py::BaseSearchCV.fit"
+  ],
+  "smart": {
+    "grade": "no fix",
+    "decision": "NO FIX",
+    "reason": "In sklearn/model_selection/_search.py, this FIND text appears 0 times. It must appear exactly once:\nfrom joblib import Parallel, delayed\n\nThe closest lines that really are in the file:\nfrom ..externals.joblib import Parallel, delayed\n\nUse fewer lines, copied from code that you have seen.",
+    "diff": "",
+    "calls": 2,
+    "dollars": 0.0003872060000000002
+  },
+  "lean": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- sklearn/model_selection/_search.py\n+++ sklearn/model_selection/_search.py\n@@ -29,6 +29,7 @@\n from ._validation import _aggregate_score_dicts\n from ..exceptions import NotFittedError\n from ..externals.joblib import Parallel, delayed\n+import time\n from ..externals import six\n from ..utils import check_random_state\n from ..utils.fixes import sp_version\n@@ -764,12 +765,14 @@\n                 self.best_index_]\n \n         if self.refit:\n+            start_time = time.time()\n             self.best_estimator_ = clone(base_estimator).set_params(\n                 **self.best_params_)\n             if y is not None:\n                 self.best_estimator_.fit(X, y, **fit_params)\n             else:\n                 self.best_estimator_.fit(X, **fit_params)\n+            self.refit_time_ = time.time() - start_time\n \n         # Store the only scorer not as a dict for single metric evaluation\n         self.scorer_ = scorers if self.multimetric_ else scorers['score']",
+    "calls": 3,
+    "dollars": 0.0005288770000000001
+  },
+  "plus": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- sklearn/model_selection/_search.py\n+++ sklearn/model_selection/_search.py\n@@ -764,12 +764,19 @@\n                 self.best_index_]\n \n         if self.refit:\n+            # Record time taken to refit the best estimator on the full data\n+            from time import time\n+            _refit_start = time()\n             self.best_estimator_ = clone(base_estimator).set_params(\n                 **self.best_params_)\n             if y is not None:\n                 self.best_estimator_.fit(X, y, **fit_params)\n             else:\n                 self.best_estimator_.fit(X, **fit_params)\n+            self.refit_time_ = time() - _refit_start\n+        else:\n+            # No refit performed\n+            self.refit_time_ = None\n \n         # Store the only scorer not as a dict for single metric evaluation\n         self.scorer_ = scorers if self.multimetric_ else scorers['score']",
+    "calls": 7,
+    "dollars": 0.003405421000000001
+  }
+}

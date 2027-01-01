@@ -1,0 +1,285 @@
+{
+  "matplotlib__matplotlib-26208": {
+    "check": "OK",
+    "wanted": [
+      "lib/matplotlib/stackplot.py::stackplot",
+      "lib/matplotlib/axes/_base.py::_AxesBase.twinx"
+    ],
+    "smart": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "",
+      "diff": "--- lib/matplotlib/stackplot.py\n+++ lib/matplotlib/stackplot.py\n@@ -115,7 +115,12 @@\n     coll = axes.fill_between(x, first_line, stack[0, :],\n                              facecolor=next(colors), label=next(labels, None),\n                              **kwargs)\n-    coll.sticky_edges.y[:] = [0]\n+    # Ensure the baseline includes zero without mutating shared sticky edge arrays.\n+    # Previously we modified the existing array in\u2011place which could affect other\n+    # collections and lead to invalid data limits (e.g. \u00b1inf) when axes are\n+    # combined via twinx.  Setting a new array isolates the change to this\n+    # collection only.\n+    coll.sticky_edges.y = np.array([0., 0.])\n     r = [coll]\n \n     # Color between array i-1 and array i",
+      "calls": 1,
+      "dollars": 0.00036414
+    },
+    "lean": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "Broke nothing, but the new test never passed.",
+      "diff": "--- lib/matplotlib/stackplot.py\n+++ lib/matplotlib/stackplot.py\n@@ -115,7 +115,18 @@\n     coll = axes.fill_between(x, first_line, stack[0, :],\n                              facecolor=next(colors), label=next(labels, None),\n                              **kwargs)\n-    coll.sticky_edges.y[:] = [0]\n+    # Preserve only the lower y\u2011edge (set to 0) while leaving the upper edge\n+    # untouched.  In newer Matplotlib versions ``sticky_edges.y`` is an\n+    # ``_XYPair`` where the lower and upper values are stored in a mutable\n+    # sequence ``y``.  Directly assigning via slicing may fail, so we set the\n+    # first element explicitly and fall back to the old slice assignment for\n+    # older releases.\n+    try:\n+        # Newer Matplotlib: ``y`` is a mutable sequence (list/array)\n+        coll.sticky_edges.y[0] = 0\n+    except Exception:\n+        # Older Matplotlib: slice assignment works\n+        coll.sticky_edges.y[:] = [0]\n     r = [coll]\n \n     # Color between array i-1 and array i",
+      "calls": 4,
+      "dollars": 0.000899922
+    },
+    "plus": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "Broke nothing, but the new test never passed.",
+      "diff": "--- lib/matplotlib/stackplot.py\n+++ lib/matplotlib/stackplot.py\n@@ -115,7 +115,8 @@\n     coll = axes.fill_between(x, first_line, stack[0, :],\n                              facecolor=next(colors), label=next(labels, None),\n                              **kwargs)\n-    coll.sticky_edges.y[:] = [0]\n+    # Ensure both y\u2011edges are set to zero to keep data limits finite.\n+    coll.sticky_edges.y[:] = [0, 0]\n     r = [coll]\n \n     # Color between array i-1 and array i",
+      "calls": 13,
+      "dollars": 0.0029167270000000005
+    }
+  },
+  "matplotlib__matplotlib-25479": {
+    "check": "OK",
+    "wanted": [
+      "lib/matplotlib/cm.py::register_cmap",
+      "lib/matplotlib/cm.py::ColormapRegistry.register",
+      "lib/matplotlib/cm.py::_ensure_cmap",
+      "lib/matplotlib/cm.py::ScalarMappable.__init__",
+      "lib/matplotlib/image.py::_ImageBase.__init__",
+      "lib/matplotlib/image.py::AxesImage.__init__",
+      "lib/matplotlib/pyplot.py::set_cmap",
+      "lib/matplotlib/pyplot.py::imshow"
+    ],
+    "smart": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "",
+      "diff": "--- lib/matplotlib/pyplot.py\n+++ lib/matplotlib/pyplot.py\n@@ -2278,9 +2278,18 @@\n     matplotlib.cm.register_cmap\n     matplotlib.cm.get_cmap\n     \"\"\"\n-    cmap = get_cmap(cmap)\n-\n-    rc('image', cmap=cmap.name)\n+    # Resolve the colormap object, but keep track of the name used to\n+    # retrieve it.  If ``cmap`` is a string we want to store that exact\n+    # string in the rcParams, otherwise we fall back to the colormap's\n+    # own ``name`` attribute (which is appropriate for a Colormap\n+    # instance).\n+    cmap_obj = get_cmap(cmap)\n+    if isinstance(cmap, str):\n+        cmap_name = cmap\n+    else:\n+        cmap_name = cmap_obj.name\n+\n+    rc('image', cmap=cmap_name)\n     im = gci()\n \n     if im is not None:",
+      "calls": 2,
+      "dollars": 0.000694816
+    },
+    "lean": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "Broke nothing, but the new test never passed.",
+      "diff": "--- lib/matplotlib/cm.py\n+++ lib/matplotlib/cm.py\n@@ -145,7 +145,14 @@\n             _api.warn_external(f\"Overwriting the cmap {name!r} \"\n                                \"that was already in the registry.\")\n \n-        self._cmaps[name] = cmap.copy()\n+        # Store a copy of the colormap, but ensure its ``name`` attribute\n+        # matches the registration key.  This prevents mismatches where the\n+        # internal colormap name differs from the name used for registration,\n+        # which previously caused ``set_cmap`` to set the rcParam to the\n+        # internal name and later lookups to fail.\n+        cmap_copy = cmap.copy()\n+        cmap_copy.name = name\n+        self._cmaps[name] = cmap_copy\n \n     def unregister(self, name):\n         \"\"\"",
+      "calls": 4,
+      "dollars": 0.0018579420000000004
+    },
+    "plus": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "Broke nothing, but the new test never passed.",
+      "diff": "--- lib/matplotlib/pyplot.py\n+++ lib/matplotlib/pyplot.py\n@@ -2278,13 +2278,24 @@\n     matplotlib.cm.register_cmap\n     matplotlib.cm.get_cmap\n     \"\"\"\n-    cmap = get_cmap(cmap)\n-\n-    rc('image', cmap=cmap.name)\n+    # Resolve the colormap object, but keep track of the original name if a\n+    # string was passed.  This avoids the situation where a colormap's internal\n+    # ``name`` attribute differs from the registration name, which previously\n+    # caused ``rcParams['image.cmap']`` to be set to the internal name and\n+    # later lookups to fail.\n+    cmap_obj = get_cmap(cmap)\n+\n+    # Determine the name to store in rcParams.\n+    if isinstance(cmap, str):\n+        cmap_name = cmap\n+    else:\n+        cmap_name = cmap_obj.name\n+\n+    rc('image', cmap=cmap_name)\n     im = gci()\n \n     if im is not None:\n-        im.set_cmap(cmap)\n+        im.set_cmap(cmap_obj)\n \n \n @_copy_docstring_and_deprecators(matplotlib.image.imread)",
+      "calls": 13,
+      "dollars": 0.008851084000000002
+    }
+  },
+  "scikit-learn__scikit-learn-25232": {
+    "check": "PROBLEM: see above"
+  },
+  "scikit-learn__scikit-learn-13779": {
+    "check": "OK",
+    "wanted": [
+      "sklearn/ensemble/voting.py::VotingClassifier.fit",
+      "sklearn/ensemble/voting.py::_parallel_fit_estimator",
+      "sklearn/ensemble/voting.py::_BaseVoting._weights_not_none",
+      "sklearn/ensemble/voting.py::_BaseVoting.named_estimators",
+      "sklearn/ensemble/voting.py::VotingClassifier._collect_probas",
+      "sklearn/ensemble/voting.py::VotingClassifier._predict_proba",
+      "sklearn/utils/validation.py::has_fit_parameter",
+      "sklearn/base.py::BaseEstimator.set_params"
+    ],
+    "smart": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "",
+      "diff": "--- sklearn/ensemble/voting.py\n+++ sklearn/ensemble/voting.py\n@@ -77,7 +77,10 @@\n                              % (len(self.weights), len(self.estimators)))\n \n         if sample_weight is not None:\n+            # Only check estimators that are not None for sample_weight support\n             for name, step in self.estimators:\n+                if step is None:\n+                    continue\n                 if not has_fit_parameter(step, 'sample_weight'):\n                     raise ValueError('Underlying estimator \\'%s\\' does not'\n                                      ' support sample weights.' % name)",
+      "calls": 1,
+      "dollars": 0.00042549700000000005
+    },
+    "lean": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "Broke nothing, but the new test never passed.",
+      "diff": "--- sklearn/ensemble/voting.py\n+++ sklearn/ensemble/voting.py\n@@ -77,7 +77,12 @@\n                              % (len(self.weights), len(self.estimators)))\n \n         if sample_weight is not None:\n+            # Verify that each *non\u2011None* estimator supports sample_weight.\n+            # ``step`` can be ``None`` when an estimator has been removed via\n+            # ``set_params(...=None)``; in that case we simply skip the check.\n             for name, step in self.estimators:\n+                if step is None:\n+                    continue\n                 if not has_fit_parameter(step, 'sample_weight'):\n                     raise ValueError('Underlying estimator \\'%s\\' does not'\n                                      ' support sample weights.' % name)",
+      "calls": 4,
+      "dollars": 0.0014384735000000002
+    },
+    "plus": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "All checks passed.",
+      "diff": "--- sklearn/ensemble/voting.py\n+++ sklearn/ensemble/voting.py\n@@ -78,6 +78,8 @@\n \n         if sample_weight is not None:\n             for name, step in self.estimators:\n+                if step is None:\n+                    continue\n                 if not has_fit_parameter(step, 'sample_weight'):\n                     raise ValueError('Underlying estimator \\'%s\\' does not'\n                                      ' support sample weights.' % name)",
+      "calls": 5,
+      "dollars": 0.0028330740000000005
+    }
+  },
+  "matplotlib__matplotlib-23476": {
+    "check": "OK",
+    "wanted": [
+      "lib/matplotlib/figure.py::Figure.__setstate__",
+      "lib/matplotlib/figure.py::Figure.__init__",
+      "lib/matplotlib/figure.py::Figure.set_dpi",
+      "lib/matplotlib/figure.py::Figure.get_dpi",
+      "lib/matplotlib/backends/backend_macosx.py::FigureCanvasMac.__init__",
+      "lib/matplotlib/backends/backend_macosx.py::FigureCanvasMac.resize"
+    ],
+    "smart": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "",
+      "diff": "--- lib/matplotlib/figure.py\n+++ lib/matplotlib/figure.py\n@@ -3033,6 +3033,19 @@\n         return state\n \n     def __setstate__(self, state):\n+        \"\"\"\n+        Restore a pickled Figure.\n+\n+        The original implementation recreated the canvas via\n+        ``FigureCanvasBase(self)`` which, on macOS with Retina displays,\n+        caused the figure DPI to be multiplied by the device pixel ratio\n+        each time the figure was unpickled.  This resulted in the DPI\n+        doubling on each load (e.g. 200 \u2192 400 \u2192 800 \u2026) and eventually an\n+        ``OverflowError`` when the size became too large.\n+\n+        To avoid this, we now preserve the original DPI value, recreate the\n+        canvas, and then explicitly reset the DPI to the stored value.\n+        \"\"\"\n         version = state.pop('__mpl_version__')\n         restore_to_pylab = state.pop('_restore_to_pylab', False)\n \n@@ -3041,10 +3054,19 @@\n                 f\"This figure was saved with matplotlib version {version} and \"\n                 f\"is unlikely to function correctly.\")\n \n+        # Preserve the original DPI before we replace the __dict__.\n+        original_dpi = state.get('_dpi', mpl.rcParams['figure.dpi'])\n+\n         self.__dict__ = state\n \n-        # re-initialise some of the unstored state information\n+        # Re\u2011initialise some of the unstored state information.\n+        # This creates a new canvas appropriate for the current backend.\n         FigureCanvasBase(self)  # Set self.canvas.\n+\n+        # After recreating the canvas, explicitly restore the DPI to the\n+        # value that was stored in the pickled state.  Using ``set_dpi``\n+        # ensures that all related transforms are recomputed.\n+        self.set_dpi(original_dpi)\n \n         if restore_to_pylab:\n             # lazy import to avoid circularity",
+      "calls": 1,
+      "dollars": 0.000592881
+    },
+    "lean": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "Broke nothing, but no test shows the bug.",
+      "diff": "--- lib/matplotlib/backends/backend_macosx.py\n+++ lib/matplotlib/backends/backend_macosx.py\n@@ -37,6 +37,21 @@\n \n     def __init__(self, figure):\n         super().__init__(figure=figure)\n+        # NOTE: On macOS Retina displays the underlying _macosx.FigureCanvas\n+        # implementation multiplies the figure DPI by the device pixel ratio\n+        # (typically 2).  This is appropriate when creating a fresh Figure, but\n+        # when a Figure is restored from a pickle the DPI is already the correct\n+        # value.  The multiplication therefore leads to the DPI being doubled\n+        # on each unpickle, eventually causing overflow errors.\n+        #\n+        # To keep the behaviour consistent with other backends and with the\n+        # original Figure, we undo the automatic scaling here.\n+        if getattr(self, \"device_pixel_ratio\", None):\n+            # ``device_pixel_ratio`` is the factor by which the DPI was scaled.\n+            # Divide back to restore the original DPI.\n+            figure.dpi = figure.dpi / self.device_pixel_ratio\n+            # Also update the internal transform that depends on DPI.\n+            figure.dpi_scale_trans = figure.dpi_scale_trans.scale(1 / self.device_pixel_ratio)\n         self._draw_pending = False\n         self._is_drawing = False\n ",
+      "calls": 3,
+      "dollars": 0.001304736
+    },
+    "plus": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "Broke nothing, but no test shows the bug.",
+      "diff": "--- lib/matplotlib/figure.py\n+++ lib/matplotlib/figure.py\n@@ -3044,7 +3044,9 @@\n         self.__dict__ = state\n \n         # re-initialise some of the unstored state information\n-        FigureCanvasBase(self)  # Set self.canvas.\n+        # The canvas cannot be pickled, so we clear the reference.\n+        # It will be recreated by the backend when needed.\n+        self.canvas = None\n \n         if restore_to_pylab:\n             # lazy import to avoid circularity",
+      "calls": 8,
+      "dollars": 0.0030333130000000006
+    }
+  },
+  "scikit-learn__scikit-learn-11310": {
+    "check": "OK",
+    "wanted": [
+      "sklearn/model_selection/_search.py::BaseSearchCV.fit"
+    ],
+    "smart": {
+      "grade": "no fix",
+      "decision": "NO FIX",
+      "reason": "In sklearn/model_selection/_search.py, this FIND text appears 0 times. It must appear exactly once:\nfrom joblib import Parallel, delayed\n\nThe closest lines that really are in the file:\nfrom ..externals.joblib import Parallel, delayed\n\nUse fewer lines, copied from code that you have seen.",
+      "diff": "",
+      "calls": 2,
+      "dollars": 0.0003872060000000002
+    },
+    "lean": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "All checks passed.",
+      "diff": "--- sklearn/model_selection/_search.py\n+++ sklearn/model_selection/_search.py\n@@ -29,6 +29,7 @@\n from ._validation import _aggregate_score_dicts\n from ..exceptions import NotFittedError\n from ..externals.joblib import Parallel, delayed\n+import time\n from ..externals import six\n from ..utils import check_random_state\n from ..utils.fixes import sp_version\n@@ -764,12 +765,14 @@\n                 self.best_index_]\n \n         if self.refit:\n+            start_time = time.time()\n             self.best_estimator_ = clone(base_estimator).set_params(\n                 **self.best_params_)\n             if y is not None:\n                 self.best_estimator_.fit(X, y, **fit_params)\n             else:\n                 self.best_estimator_.fit(X, **fit_params)\n+            self.refit_time_ = time.time() - start_time\n \n         # Store the only scorer not as a dict for single metric evaluation\n         self.scorer_ = scorers if self.multimetric_ else scorers['score']",
+      "calls": 3,
+      "dollars": 0.0005288770000000001
+    },
+    "plus": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "All checks passed.",
+      "diff": "--- sklearn/model_selection/_search.py\n+++ sklearn/model_selection/_search.py\n@@ -764,12 +764,19 @@\n                 self.best_index_]\n \n         if self.refit:\n+            # Record time taken to refit the best estimator on the full data\n+            from time import time\n+            _refit_start = time()\n             self.best_estimator_ = clone(base_estimator).set_params(\n                 **self.best_params_)\n             if y is not None:\n                 self.best_estimator_.fit(X, y, **fit_params)\n             else:\n                 self.best_estimator_.fit(X, **fit_params)\n+            self.refit_time_ = time() - _refit_start\n+        else:\n+            # No refit performed\n+            self.refit_time_ = None\n \n         # Store the only scorer not as a dict for single metric evaluation\n         self.scorer_ = scorers if self.multimetric_ else scorers['score']",
+      "calls": 7,
+      "dollars": 0.003405421000000001
+    }
+  },
+  "pytest-dev__pytest-7205": {
+    "check": "OK",
+    "wanted": [
+      "src/_pytest/setuponly.py::_show_fixture_action",
+      "src/_pytest/fixtures.py::FixtureDef",
+      "src/_pytest/_io/saferepr.py::saferepr",
+      "src/_pytest/_io/saferepr.py::_try_repr_or_str",
+      "src/_pytest/_io/saferepr.py::safeformat",
+      "src/_pytest/compat.py::ascii_escaped",
+      "src/_pytest/fixtures.py::FixtureRequest.getfixturevalue"
+    ],
+    "smart": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "",
+      "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -1,4 +1,5 @@\n import pytest\n+from _pytest._io.saferepr import saferepr\n \n \n def pytest_addoption(parser):\n@@ -66,7 +67,8 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # Use saferepr to avoid BytesWarning when the parameter is a bytes object.\n+        tw.write(\"[{}]\".format(saferepr(fixturedef.cached_param)))\n \n     tw.flush()\n ",
+      "calls": 1,
+      "dollars": 0.000317524
+    },
+    "lean": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "Broke nothing. The AI says the new test is wrong.",
+      "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -66,7 +66,13 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # Use a safe representation for bytes to avoid BytesWarning,\n+        # but keep the original string formatting for other types.\n+        param = fixturedef.cached_param\n+        if isinstance(param, bytes):\n+            from _pytest._io.saferepr import saferepr\n+            param = saferepr(param)\n+        tw.write(\"[{}]\".format(param))\n \n     tw.flush()\n ",
+      "calls": 5,
+      "dollars": 0.001591108
+    },
+    "plus": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "Broke nothing. The AI says the new test is wrong.",
+      "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -1,4 +1,5 @@\n import pytest\n+from _pytest.compat import saferepr\n \n \n def pytest_addoption(parser):",
+      "calls": 5,
+      "dollars": 0.0019570089999999996
+    }
+  },
+  "astropy__astropy-7336": {
+    "check": "OK",
+    "wanted": [
+      "astropy/units/decorators.py::QuantityInput.__call__",
+      "astropy/units/decorators.py::QuantityInput.as_decorator",
+      "astropy/units/decorators.py::QuantityInput"
+    ],
+    "smart": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "",
+      "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -220,7 +220,12 @@\n             # Call the original function with any equivalencies in force.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n-            if wrapped_signature.return_annotation is not inspect.Signature.empty:\n+            # If a return annotation is provided and the function actually returns\n+            # a Quantity (i.e., not None), convert it to the annotated unit.\n+            # An annotation of ``None`` (as used for constructors) should be ignored.\n+            if (wrapped_signature.return_annotation is not inspect.Signature.empty and\n+                wrapped_signature.return_annotation is not None and\n+                return_ is not None):\n                 return return_.to(wrapped_signature.return_annotation)\n             else:\n                 return return_",
+      "calls": 1,
+      "dollars": 0.00017923000000000006
+    },
+    "lean": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "All checks passed.",
+      "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -220,8 +220,19 @@\n             # Call the original function with any equivalencies in force.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n-            if wrapped_signature.return_annotation is not inspect.Signature.empty:\n-                return return_.to(wrapped_signature.return_annotation)\n+            # Only attempt to convert the return value if a return annotation\n+            # is present *and* it is not ``None``.  ``None`` is a valid\n+            # annotation for functions that intentionally return nothing (e.g.\n+            # ``__init__``).  In that case we should simply return the original\n+            # value (which will be ``None``) without trying to call ``.to`` on it.\n+            if (wrapped_signature.return_annotation is not inspect.Signature.empty\n+                    and wrapped_signature.return_annotation is not None):\n+                # If the function returned ``None`` we just propagate it;\n+                # otherwise convert to the annotated unit.\n+                if return_ is None:\n+                    return None\n+                else:\n+                    return return_.to(wrapped_signature.return_annotation)\n             else:\n                 return return_\n ",
+      "calls": 2,
+      "dollars": 0.0003220489999999998
+    },
+    "plus": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "All checks passed.",
+      "diff": "--- astropy/units/decorators.py\n+++ astropy/units/decorators.py\n@@ -220,7 +220,13 @@\n             # Call the original function with any equivalencies in force.\n             with add_enabled_equivalencies(self.equivalencies):\n                 return_ = wrapped_function(*func_args, **func_kwargs)\n-            if wrapped_signature.return_annotation is not inspect.Signature.empty:\n+            # If a return annotation is present and is not ``None``, attempt to\n+            # convert the returned value to the annotated unit.  ``None`` is a\n+            # valid return annotation for functions that return nothing, and in\n+            # that case we should simply return the value (typically ``None``)\n+            # without trying to call ``.to`` on it.\n+            if (wrapped_signature.return_annotation is not inspect.Signature.empty\n+                    and wrapped_signature.return_annotation is not None):\n                 return return_.to(wrapped_signature.return_annotation)\n             else:\n                 return return_",
+      "calls": 3,
+      "dollars": 0.0005546029999999999
+    }
+  },
+  "pytest-dev__pytest-10081": {
+    "check": "OK",
+    "wanted": [
+      "src/_pytest/unittest.py::_is_skipped",
+      "src/_pytest/unittest.py::TestCaseFunction.teardown",
+      "src/_pytest/unittest.py::TestCaseFunction.addSkip",
+      "src/_pytest/unittest.py::TestCaseFunction.startTest",
+      "src/_pytest/unittest.py::TestCaseFunction.stopTest",
+      "src/_pytest/unittest.py::pytest_runtest_protocol",
+      "src/_pytest/unittest.py::pytest_runtest_makereport",
+      "src/_pytest/runner.py::call_and_report",
+      "src/_pytest/runner.py::pytest_runtest_teardown",
+      "src/_pytest/runner.py::pytest_runtest_setup"
+    ],
+    "smart": {
+      "grade": "wrong fix",
+      "decision": "ACCEPT",
+      "reason": "",
+      "diff": "--- src/_pytest/unittest.py\n+++ src/_pytest/unittest.py\n@@ -316,7 +316,15 @@\n             # Arguably we could always postpone tearDown(), but this changes the moment where the\n             # TestCase instance interacts with the results object, so better to only do it\n             # when absolutely needed.\n-            if self.config.getoption(\"usepdb\") and not _is_skipped(self.obj):\n+            # When running with --pdb we postpone calling tearDown() to keep the test\n+            # instance state intact for debugging.  The original check used\n+            # ``_is_skipped(self.obj)`` which looks at the test *method* object.\n+            # However, skips are applied at the class level via ``@unittest.skip``,\n+            # so the method itself is not marked as skipped.  This caused the\n+            # teardown to be executed even for skipped classes, leading to the\n+            # observed bug.  We now check the owning class (``self.parent.obj``)\n+            # which correctly reflects class\u2011level skips.\n+            if self.config.getoption(\"usepdb\") and not _is_skipped(self.parent.obj):\n                 self._explicit_tearDown = self._testcase.tearDown\n                 setattr(self._testcase, \"tearDown\", lambda *args: None)\n ",
+      "calls": 1,
+      "dollars": 0.000639414
+    },
+    "lean": {
+      "grade": "solved",
+      "decision": "ACCEPT",
+      "reason": "All checks passed.",
+      "diff": "--- src/_pytest/unittest.py\n+++ src/_pytest/unittest.py\n@@ -316,7 +316,16 @@\n             # Arguably we could always postpone tearDown(), but this changes the moment where the\n             # TestCase instance interacts with the results object, so better to only do it\n             # when absolutely needed.\n-            if self.config.getoption(\"usepdb\") and not _is_skipped(self.obj):\n+            # When --pdb is given we postpone calling tearDown() to keep the test\n+            # instance state intact for debugging.  However, for tests that are\n+            # skipped (including class\u2011level skips) the unittest framework never\n+            # calls tearDown() itself, and postponing it would cause it to be called\n+            # later via the explicit teardown handling below.  This leads to the\n+            # teardown being executed for skipped tests, which is incorrect.\n+            # Therefore we also check whether the test case class (or the test\n+            # method) is marked as skipped.\n+            is_skipped = _is_skipped(self.obj) or _is_skipped(self._testcase.__class__)\n+            if self.config.getoption(\"usepdb\") and not is_skipped:\n                 self._explicit_tearDown = self._testcase.tearDown\n                 setattr(self._testcase, \"tearDown\", lambda *args: None)\n ",
+      "calls": 2,
+      "dollars": 0.000862647
+    },
+    "plus": {
+      "grade": "no fix",
+      "decision": "ASK HUMAN",
+      "reason": "No good fix after 3 attempts. Last problem:\nsrc/_pytest/unittest.py is not valid Python any more: expected an indented block after 'else' statement on line 312 (<unknown>, line 328)",
+      "diff": "",
+      "calls": 13,
+      "dollars": 0.008129775999999998
+    }
+  },
+  "astropy__astropy-14309": {
+    "check": "PROBLEM: see above"
+  }
+}

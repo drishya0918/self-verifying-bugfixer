@@ -1,0 +1,39 @@
+{
+  "check": "OK",
+  "wanted": [
+    "src/_pytest/unittest.py::_is_skipped",
+    "src/_pytest/unittest.py::TestCaseFunction.teardown",
+    "src/_pytest/unittest.py::TestCaseFunction.addSkip",
+    "src/_pytest/unittest.py::TestCaseFunction.startTest",
+    "src/_pytest/unittest.py::TestCaseFunction.stopTest",
+    "src/_pytest/unittest.py::pytest_runtest_protocol",
+    "src/_pytest/unittest.py::pytest_runtest_makereport",
+    "src/_pytest/runner.py::call_and_report",
+    "src/_pytest/runner.py::pytest_runtest_teardown",
+    "src/_pytest/runner.py::pytest_runtest_setup"
+  ],
+  "smart": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- src/_pytest/unittest.py\n+++ src/_pytest/unittest.py\n@@ -316,7 +316,15 @@\n             # Arguably we could always postpone tearDown(), but this changes the moment where the\n             # TestCase instance interacts with the results object, so better to only do it\n             # when absolutely needed.\n-            if self.config.getoption(\"usepdb\") and not _is_skipped(self.obj):\n+            # When running with --pdb we postpone calling tearDown() to keep the test\n+            # instance state intact for debugging.  The original check used\n+            # ``_is_skipped(self.obj)`` which looks at the test *method* object.\n+            # However, skips are applied at the class level via ``@unittest.skip``,\n+            # so the method itself is not marked as skipped.  This caused the\n+            # teardown to be executed even for skipped classes, leading to the\n+            # observed bug.  We now check the owning class (``self.parent.obj``)\n+            # which correctly reflects class\u2011level skips.\n+            if self.config.getoption(\"usepdb\") and not _is_skipped(self.parent.obj):\n                 self._explicit_tearDown = self._testcase.tearDown\n                 setattr(self._testcase, \"tearDown\", lambda *args: None)\n ",
+    "calls": 1,
+    "dollars": 0.000639414
+  },
+  "lean": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "All checks passed.",
+    "diff": "--- src/_pytest/unittest.py\n+++ src/_pytest/unittest.py\n@@ -316,7 +316,16 @@\n             # Arguably we could always postpone tearDown(), but this changes the moment where the\n             # TestCase instance interacts with the results object, so better to only do it\n             # when absolutely needed.\n-            if self.config.getoption(\"usepdb\") and not _is_skipped(self.obj):\n+            # When --pdb is given we postpone calling tearDown() to keep the test\n+            # instance state intact for debugging.  However, for tests that are\n+            # skipped (including class\u2011level skips) the unittest framework never\n+            # calls tearDown() itself, and postponing it would cause it to be called\n+            # later via the explicit teardown handling below.  This leads to the\n+            # teardown being executed for skipped tests, which is incorrect.\n+            # Therefore we also check whether the test case class (or the test\n+            # method) is marked as skipped.\n+            is_skipped = _is_skipped(self.obj) or _is_skipped(self._testcase.__class__)\n+            if self.config.getoption(\"usepdb\") and not is_skipped:\n                 self._explicit_tearDown = self._testcase.tearDown\n                 setattr(self._testcase, \"tearDown\", lambda *args: None)\n ",
+    "calls": 2,
+    "dollars": 0.000862647
+  },
+  "plus": {
+    "grade": "no fix",
+    "decision": "ASK HUMAN",
+    "reason": "No good fix after 3 attempts. Last problem:\nsrc/_pytest/unittest.py is not valid Python any more: expected an indented block after 'else' statement on line 312 (<unknown>, line 328)",
+    "diff": "",
+    "calls": 13,
+    "dollars": 0.008129775999999998
+  }
+}

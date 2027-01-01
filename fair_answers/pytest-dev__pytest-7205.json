@@ -1,0 +1,36 @@
+{
+  "check": "OK",
+  "wanted": [
+    "src/_pytest/setuponly.py::_show_fixture_action",
+    "src/_pytest/fixtures.py::FixtureDef",
+    "src/_pytest/_io/saferepr.py::saferepr",
+    "src/_pytest/_io/saferepr.py::_try_repr_or_str",
+    "src/_pytest/_io/saferepr.py::safeformat",
+    "src/_pytest/compat.py::ascii_escaped",
+    "src/_pytest/fixtures.py::FixtureRequest.getfixturevalue"
+  ],
+  "smart": {
+    "grade": "solved",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -1,4 +1,5 @@\n import pytest\n+from _pytest._io.saferepr import saferepr\n \n \n def pytest_addoption(parser):\n@@ -66,7 +67,8 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # Use saferepr to avoid BytesWarning when the parameter is a bytes object.\n+        tw.write(\"[{}]\".format(saferepr(fixturedef.cached_param)))\n \n     tw.flush()\n ",
+    "calls": 1,
+    "dollars": 0.000317524
+  },
+  "lean": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing. The AI says the new test is wrong.",
+    "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -66,7 +66,13 @@\n             tw.write(\" (fixtures used: {})\".format(\", \".join(deps)))\n \n     if hasattr(fixturedef, \"cached_param\"):\n-        tw.write(\"[{}]\".format(fixturedef.cached_param))\n+        # Use a safe representation for bytes to avoid BytesWarning,\n+        # but keep the original string formatting for other types.\n+        param = fixturedef.cached_param\n+        if isinstance(param, bytes):\n+            from _pytest._io.saferepr import saferepr\n+            param = saferepr(param)\n+        tw.write(\"[{}]\".format(param))\n \n     tw.flush()\n ",
+    "calls": 5,
+    "dollars": 0.001591108
+  },
+  "plus": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing. The AI says the new test is wrong.",
+    "diff": "--- src/_pytest/setuponly.py\n+++ src/_pytest/setuponly.py\n@@ -1,4 +1,5 @@\n import pytest\n+from _pytest.compat import saferepr\n \n \n def pytest_addoption(parser):",
+    "calls": 5,
+    "dollars": 0.0019570089999999996
+  }
+}

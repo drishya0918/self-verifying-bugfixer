@@ -1,0 +1,37 @@
+{
+  "check": "OK",
+  "wanted": [
+    "lib/matplotlib/cm.py::register_cmap",
+    "lib/matplotlib/cm.py::ColormapRegistry.register",
+    "lib/matplotlib/cm.py::_ensure_cmap",
+    "lib/matplotlib/cm.py::ScalarMappable.__init__",
+    "lib/matplotlib/image.py::_ImageBase.__init__",
+    "lib/matplotlib/image.py::AxesImage.__init__",
+    "lib/matplotlib/pyplot.py::set_cmap",
+    "lib/matplotlib/pyplot.py::imshow"
+  ],
+  "smart": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "",
+    "diff": "--- lib/matplotlib/pyplot.py\n+++ lib/matplotlib/pyplot.py\n@@ -2278,9 +2278,18 @@\n     matplotlib.cm.register_cmap\n     matplotlib.cm.get_cmap\n     \"\"\"\n-    cmap = get_cmap(cmap)\n-\n-    rc('image', cmap=cmap.name)\n+    # Resolve the colormap object, but keep track of the name used to\n+    # retrieve it.  If ``cmap`` is a string we want to store that exact\n+    # string in the rcParams, otherwise we fall back to the colormap's\n+    # own ``name`` attribute (which is appropriate for a Colormap\n+    # instance).\n+    cmap_obj = get_cmap(cmap)\n+    if isinstance(cmap, str):\n+        cmap_name = cmap\n+    else:\n+        cmap_name = cmap_obj.name\n+\n+    rc('image', cmap=cmap_name)\n     im = gci()\n \n     if im is not None:",
+    "calls": 2,
+    "dollars": 0.000694816
+  },
+  "lean": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but the new test never passed.",
+    "diff": "--- lib/matplotlib/cm.py\n+++ lib/matplotlib/cm.py\n@@ -145,7 +145,14 @@\n             _api.warn_external(f\"Overwriting the cmap {name!r} \"\n                                \"that was already in the registry.\")\n \n-        self._cmaps[name] = cmap.copy()\n+        # Store a copy of the colormap, but ensure its ``name`` attribute\n+        # matches the registration key.  This prevents mismatches where the\n+        # internal colormap name differs from the name used for registration,\n+        # which previously caused ``set_cmap`` to set the rcParam to the\n+        # internal name and later lookups to fail.\n+        cmap_copy = cmap.copy()\n+        cmap_copy.name = name\n+        self._cmaps[name] = cmap_copy\n \n     def unregister(self, name):\n         \"\"\"",
+    "calls": 4,
+    "dollars": 0.0018579420000000004
+  },
+  "plus": {
+    "grade": "wrong fix",
+    "decision": "ACCEPT",
+    "reason": "Broke nothing, but the new test never passed.",
+    "diff": "--- lib/matplotlib/pyplot.py\n+++ lib/matplotlib/pyplot.py\n@@ -2278,13 +2278,24 @@\n     matplotlib.cm.register_cmap\n     matplotlib.cm.get_cmap\n     \"\"\"\n-    cmap = get_cmap(cmap)\n-\n-    rc('image', cmap=cmap.name)\n+    # Resolve the colormap object, but keep track of the original name if a\n+    # string was passed.  This avoids the situation where a colormap's internal\n+    # ``name`` attribute differs from the registration name, which previously\n+    # caused ``rcParams['image.cmap']`` to be set to the internal name and\n+    # later lookups to fail.\n+    cmap_obj = get_cmap(cmap)\n+\n+    # Determine the name to store in rcParams.\n+    if isinstance(cmap, str):\n+        cmap_name = cmap\n+    else:\n+        cmap_name = cmap_obj.name\n+\n+    rc('image', cmap=cmap_name)\n     im = gci()\n \n     if im is not None:\n-        im.set_cmap(cmap)\n+        im.set_cmap(cmap_obj)\n \n \n @_copy_docstring_and_deprecators(matplotlib.image.imread)",
+    "calls": 13,
+    "dollars": 0.008851084000000002
+  }
+}
