@@ -80,7 +80,7 @@ def run_hidden_tests(bug, fix=""):
     script += "git apply /work/tests.patch || exit 90\n"
     if fix:
         script += "git apply /work/fix.patch || exit 91\n"
-    script += f"timeout -k 5 900 python -m pytest -rA --tb=short -p no:cacheprovider {files}\n"
+    script += f"timeout -k 5 900 python -m pytest -rfEp --tb=short -p no:cacheprovider {files}\n"
 
     with tempfile.TemporaryDirectory() as folder:
         # Bytes, so that Windows does not change the line endings.
@@ -136,9 +136,16 @@ if __name__ == "__main__":
     for bug in bugs:
         print("  " + bug["id"])
 
-    # Only the first bug, unless you write: python real_bugs.py all
-    todo = bugs if "all" in sys.argv else bugs[:1]
+    # python real_bugs.py        -> only the first bug
+    # python real_bugs.py all    -> every bug
+    # python real_bugs.py <id>   -> that bug
+    wanted = sys.argv[1] if len(sys.argv) > 1 else bugs[0]["id"]
+    todo = [bug for bug in bugs if wanted in ("all", bug["id"])]
+    if not todo:
+        sys.exit(f"There is no bug called {wanted}.")
     answers = {bug["id"]: check(bug) for bug in todo}
     print()
     for name, answer in answers.items():
         print(f"{name:35} {answer}")
+    if any(answer != "OK" for answer in answers.values()):
+        sys.exit(1)

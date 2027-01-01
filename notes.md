@@ -64,3 +64,8 @@
 
 Built after the Checker was moved. Team, prompts and questions are saved in Git before
 the run and do not change until it ends.
+
+## Real GitHub bugs (SWE-bench Verified, 10 picked by fixed rules)
+
+- astropy-7166 first looked broken. Its pytest is from 2017 and ignores "-rA", so no passed
+  test was listed by name. Solution: "-rfEp", checked with pytest 3.3.1 and 9.2.0.

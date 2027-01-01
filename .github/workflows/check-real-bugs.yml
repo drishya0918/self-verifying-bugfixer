@@ -1,0 +1,31 @@
+name: Check real bugs
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      bugs: ${{ steps.read.outputs.bugs }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "bugs=$(jq -c '[.[].id]' real_bugs.json)" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        bug: ${{ fromJson(needs.list.outputs.bugs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 real_bugs.py "$BUG"
+        env:
+          BUG: ${{ matrix.bug }}
+          PYTHONUNBUFFERED: "1"
