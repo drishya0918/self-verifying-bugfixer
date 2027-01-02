@@ -1,0 +1,73 @@
+{
+  "check": "OK",
+  "wanted": [
+    "src/_pytest/skipping.py::pytest_runtest_makereport",
+    "src/_pytest/skipping.py::evaluate_skip_marks",
+    "src/_pytest/skipping.py::evaluate_xfail_marks",
+    "src/_pytest/skipping.py::pytest_runtest_setup",
+    "src/_pytest/runner.py::pytest_runtest_makereport",
+    "src/_pytest/reports.py::TestReport.from_item_and_call",
+    "src/_pytest/terminal.py::pytest_report_teststatus",
+    "src/_pytest/outcomes.py::skip"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- src/_pytest/skipping.py\n+++ src/_pytest/skipping.py\n@@ -270,6 +270,18 @@\n         else:\n             rep.longrepr = \"Unexpected success\"\n         rep.outcome = \"failed\"\n+    elif (\n+        item._store.get(skipped_by_mark_key, True)\n+        and rep.skipped\n+        and type(rep.longrepr) is tuple\n+    ):\n+        # skipped by mark.skipif; change the location of the failure\n+        # to point to the item definition, otherwise it will display\n+        # the location of where the skip exception was raised within pytest\n+        _, _, reason = rep.longrepr\n+        filename, line = item.reportinfo()[:2]\n+        assert line is not None\n+        rep.longrepr = str(filename), line + 1, reason\n     elif item.config.option.runxfail:\n         pass  # don't interfere\n     elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception):",
+    "calls": 1,
+    "dollars": 0.0005886329999999999
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- src/_pytest/skipping.py\n+++ src/_pytest/skipping.py\n@@ -270,6 +270,18 @@\n         else:\n             rep.longrepr = \"Unexpected success\"\n         rep.outcome = \"failed\"\n+    elif (\n+        item._store.get(skipped_by_mark_key, True)\n+        and rep.skipped\n+        and type(rep.longrepr) is tuple\n+    ):\n+        # skipped by mark.skipif; change the location of the failure\n+        # to point to the item definition, otherwise it will display\n+        # the location of where the skip exception was raised within pytest\n+        _, _, reason = rep.longrepr\n+        filename, line = item.reportinfo()[:2]\n+        assert line is not None\n+        rep.longrepr = str(filename), line + 1, reason\n     elif item.config.option.runxfail:\n         pass  # don't interfere\n     elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception):\n@@ -291,18 +303,6 @@\n             else:\n                 rep.outcome = \"passed\"\n                 rep.wasxfail = xfailed.reason\n-    elif (\n-        item._store.get(skipped_by_mark_key, True)\n-        and rep.skipped\n-        and type(rep.longrepr) is tuple\n-    ):\n-        # skipped by mark.skipif; change the location of the failure\n-        # to point to the item definition, otherwise it will display\n-        # the location of where the skip exception was raised within pytest\n-        _, _, reason = rep.longrepr\n-        filename, line = item.reportinfo()[:2]\n-        assert line is not None\n-        rep.longrepr = str(filename), line + 1, reason\n \n \n def pytest_report_teststatus(report: BaseReport) -> Optional[Tuple[str, str, str]]:",
+    "calls": 1,
+    "dollars": 0.002190713
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "Broke nothing. The AI says the new test is wrong.",
+    "diff": "--- src/_pytest/skipping.py\n+++ src/_pytest/skipping.py\n@@ -270,6 +270,18 @@\n         else:\n             rep.longrepr = \"Unexpected success\"\n         rep.outcome = \"failed\"\n+    elif (\n+        item._store.get(skipped_by_mark_key, True)\n+        and rep.skipped\n+        and type(rep.longrepr) is tuple\n+    ):\n+        # skipped by mark.skipif; change the location of the failure\n+        # to point to the item definition, otherwise it will display\n+        # the location of where the skip exception was raised within pytest\n+        _, _, reason = rep.longrepr\n+        filename, line = item.reportinfo()[:2]\n+        assert line is not None\n+        rep.longrepr = str(filename), line + 1, reason\n     elif item.config.option.runxfail:\n         pass  # don't interfere\n     elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception):",
+    "calls": 3,
+    "dollars": 0.001981904
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- src/_pytest/skipping.py\n+++ src/_pytest/skipping.py\n@@ -270,13 +270,16 @@\n         else:\n             rep.longrepr = \"Unexpected success\"\n         rep.outcome = \"failed\"\n-    elif item.config.option.runxfail:\n-        pass  # don't interfere\n-    elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception):\n+    # ``--runxfail`` should only affect xfail handling.  Previously the entire\n+    # ``elif`` chain was short\u2011circuited, which also prevented the skip\n+    # location adjustment for ``@pytest.mark.skip`` and ``skipif`` markers.\n+    # We now keep the chain intact and guard the xfail specific branches with\n+    # ``not item.config.option.runxfail``.\n+    elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception) and not item.config.option.runxfail:\n         assert call.excinfo.value.msg is not None\n         rep.wasxfail = \"reason: \" + call.excinfo.value.msg\n         rep.outcome = \"skipped\"\n-    elif not rep.skipped and xfailed:\n+    elif not rep.skipped and xfailed and not item.config.option.runxfail:\n         if call.excinfo:\n             raises = xfailed.raises\n             if raises is not None and not isinstance(call.excinfo.value, raises):",
+      "test": [
+        "testing/test_reproduce_bug.py",
+        "import pytest\n\n\ndef test_skip_location_is_reported_correctly(testdir):\n    \"\"\"Reproduce the issue where ``--runxfail`` changes the reported skip\n    location to ``src/_pytest/skipping.py``.\n\n    The correct behaviour is that the location points to the test function\n    definition (e.g. ``test_skip.py:3``) and not to the internal ``skipping``\n    implementation. This test will fail on the buggy version of the code and\n    succeed once the location fix is applied.\n    \"\"\"\n    # Create a simple test file containing a ``skip`` marker. Using a named\n    # file ensures the filename is predictable.\n    test_file = testdir.makepyfile(\n        test_skip=\"\"\"import pytest\n\n@pytest.mark.skip\ndef test_skip():\n    assert False\n\"\"\"\n    )\n    # Run pytest on the generated file with ``-rs`` to display skip reasons and\n    # ``--runxfail`` which should not affect the location.\n    result = testdir.runpytest(test_file, \"-rs\", \"--runxfail\")\n    # Verify that the output references the test file location, not the internal\n    # ``skipping`` module.\n    result.stdout.fnmatch_lines([\n        \"*SKIPPED* test_skip.py:*unconditional skip*\",\n    ])\n    assert \"src/_pytest/skipping.py\" not in result.stdout.str()\n"
+      ],
+      "calls": 38,
+      "dollars": 0.016930485000000002
+    },
+    {
+      "grade": "solved",
+      "diff": "--- src/_pytest/skipping.py\n+++ src/_pytest/skipping.py\n@@ -270,13 +270,22 @@\n         else:\n             rep.longrepr = \"Unexpected success\"\n         rep.outcome = \"failed\"\n-    elif item.config.option.runxfail:\n-        pass  # don't interfere\n-    elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception):\n+    # NOTE: When ``--runxfail`` is provided we want to ignore any xfail handling.\n+    # The original implementation used an ``elif item.config.option.runxfail``\n+    # clause that short\u2011circuited the entire ``if``/``elif`` chain, preventing the\n+    # later ``skip`` location fix from being applied.  This resulted in the\n+    # skip location pointing to ``src/_pytest/skipping.py`` (the point where\n+    # ``skip()`` is called) instead of the test definition.\n+    #\n+    # We now drop the catch\u2011all ``elif`` and instead guard the xfail\u2011specific\n+    # branches with an explicit ``and not item.config.option.runxfail`` condition.\n+    # The skip\u2011location handling (the final ``elif``) will always run, ensuring\n+    # correct location reporting even when ``--runxfail`` is used.\n+    elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception) and not item.config.option.runxfail:\n         assert call.excinfo.value.msg is not None\n         rep.wasxfail = \"reason: \" + call.excinfo.value.msg\n         rep.outcome = \"skipped\"\n-    elif not rep.skipped and xfailed:\n+    elif not rep.skipped and xfailed and not item.config.option.runxfail:\n         if call.excinfo:\n             raises = xfailed.raises\n             if raises is not None and not isinstance(call.excinfo.value, raises):",
+      "test": [
+        "testing/test_reproduce_bug.py",
+        "\"\"\"Test that ``--runxfail`` does not affect the location reported for\ntests skipped via ``@pytest.mark.skip``.\n\nThe original bug caused the location to point to the internal skipping\nimplementation (``src/_pytest/skipping.py``) when ``--runxfail`` was used.\nThis test ensures the location now correctly points to the test file.\n\"\"\"\n\nimport pytest\n\n\ndef test_skip_location_is_reported_correctly(testdir):\n    \"\"\"Create a simple test that is skipped and run it with ``--runxfail``.\n\n    The output should contain a ``SKIPPED`` line that references the test\n    file (named after this test function) and includes the default reason\n    ``unconditional skip``.\n    \"\"\"\n    # ``makepyfile`` creates a file named after this test function, i.e.\n    # ``test_skip_location_is_reported_correctly.py``.\n    testdir.makepyfile(\n        \"\"\"\n        import pytest\n\n        @pytest.mark.skip\n        def test_skip():\n            assert False\n        \"\"\"\n    )\n\n    # Run pytest with ``-rs`` (show short skip reason) and ``--runxfail``.\n    result = testdir.runpytest(\"-rs\", \"--runxfail\")\n\n    # Verify that the ``SKIPPED`` line references the correct file and shows\n    # the default skip reason.\n    result.stdout.fnmatch_lines([\n        \"*SKIPPED*test_skip_location_is_reported_correctly.py:*unconditional skip*\",\n    ])\n\n    # Ensure the location does not mistakenly point to the internal skipping\n    # implementation.\n    for line in result.stdout.lines:\n        assert \"src/_pytest/skipping.py\" not in line\n"
+      ],
+      "calls": 27,
+      "dollars": 0.012775416000000001
+    },
+    {
+      "grade": "solved",
+      "diff": "--- src/_pytest/skipping.py\n+++ src/_pytest/skipping.py\n@@ -270,13 +270,15 @@\n         else:\n             rep.longrepr = \"Unexpected success\"\n         rep.outcome = \"failed\"\n-    elif item.config.option.runxfail:\n-        pass  # don't interfere\n-    elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception):\n+    # When ``--runxfail`` is enabled we should not treat ``xfail`` exceptions\n+    # as xfailed; they should be reported as normal failures/passes. Guard the\n+    # handling of explicit ``xfail`` calls and xfail markers so they are skipped\n+    # when ``runxfail`` is true.\n+    elif not item.config.option.runxfail and call.excinfo and isinstance(call.excinfo.value, xfail.Exception):\n         assert call.excinfo.value.msg is not None\n         rep.wasxfail = \"reason: \" + call.excinfo.value.msg\n         rep.outcome = \"skipped\"\n-    elif not rep.skipped and xfailed:\n+    elif not item.config.option.runxfail and not rep.skipped and xfailed:\n         if call.excinfo:\n             raises = xfailed.raises\n             if raises is not None and not isinstance(call.excinfo.value, raises):",
+      "test": [
+        "testing/test_reproduce_bug.py",
+        "import os\n\nimport pytest\n\n\ndef test_skip_location_with_runxfail(testdir):\n    \"\"\"Reproduce the bug where ``--runxfail`` causes the skip location to be\n    reported inside ``src/_pytest/skipping.py`` instead of the test file.\n\n    The test creates a simple module with a ``@pytest.mark.skip`` and runs\n    pytest with ``-rs`` (show short skip reason) together with ``--runxfail``.\n    The expected output contains the name of the generated test file and the\n    reason ``unconditional skip``.\n    \"\"\"\n    test_path = testdir.makepyfile(\n        \"\"\"\n        import pytest\n        @pytest.mark.skip(reason=\"unconditional skip\")\n        def test_skip():\n            assert False\n        \"\"\"\n    )\n    result = testdir.runpytest(\"-rs\", \"--runxfail\")\n    filename = os.path.basename(test_path.strpath)\n    # Ensure the skip line points to the test file, not to pytest's internal code.\n    result.stdout.fnmatch_lines([f\"*SKIPPED*{filename}:*unconditional skip*\"])\n"
+      ],
+      "calls": 52,
+      "dollars": 0.028948074
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 2 of 3 agents found this fix.",
+    "diff": "--- src/_pytest/skipping.py\n+++ src/_pytest/skipping.py\n@@ -270,13 +270,16 @@\n         else:\n             rep.longrepr = \"Unexpected success\"\n         rep.outcome = \"failed\"\n-    elif item.config.option.runxfail:\n-        pass  # don't interfere\n-    elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception):\n+    # ``--runxfail`` should only affect xfail handling.  Previously the entire\n+    # ``elif`` chain was short\u2011circuited, which also prevented the skip\n+    # location adjustment for ``@pytest.mark.skip`` and ``skipif`` markers.\n+    # We now keep the chain intact and guard the xfail specific branches with\n+    # ``not item.config.option.runxfail``.\n+    elif call.excinfo and isinstance(call.excinfo.value, xfail.Exception) and not item.config.option.runxfail:\n         assert call.excinfo.value.msg is not None\n         rep.wasxfail = \"reason: \" + call.excinfo.value.msg\n         rep.outcome = \"skipped\"\n-    elif not rep.skipped and xfailed:\n+    elif not rep.skipped and xfailed and not item.config.option.runxfail:\n         if call.excinfo:\n             raises = xfailed.raises\n             if raises is not None and not isinstance(call.excinfo.value, raises):",
+    "calls": 117,
+    "dollars": 0.058653975000000004
+  }
+}

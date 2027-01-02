@@ -1,0 +1,663 @@
+THINKS: The issue is in xarray weighted mean implementation dealing with boolean weights.
+
+The MCVE shows that weighted mean for DataArray [1.,1.,1.] with boolean weight [True, True, False] returns 2 rather than 1.
+
+In xarray weighted implementation, I recall that there's a Weighted class providing methods like weighted.mean. I need to locate the code.
+
+Search for "weighted" method in the repository.
+SAYS: 
+
+TOOL search: {"query": "def weighted", "path": ""}
+ANSWER: ./xarray/core/common.py:766:    def weighted(self, weights):
+
+THINKS: Open this file.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/core/common.py", "line_start": 730, "line_end": 860}
+ANSWER: xarray/core/common.py, lines 730 to 860 of 1595
+730:         include_lowest : bool
+731:             Whether the first interval should be left-inclusive or not.
+732:         squeeze : boolean, optional
+733:             If "group" is a dimension of any arrays in this dataset, `squeeze`
+734:             controls whether t
+
+... 4698 letters left out ...
+
+.,  3.,  4.,  5.,  6.,  7.,  8.,  9., 10.])
+849:         Coordinates:
+850:           * time     (time) datetime64[ns] 2000-01-15 2000-02-15 2000-03-15 ...
+851: 
+852:         See Also
+853:         --------
+854:         core.rolling.DataArrayRolling
+855:         core.rolling.DatasetRolling
+856:         """
+857:         if keep_attrs is None:
+858:             keep_attrs = _get_keep_attrs(default=False)
+859: 
+860:         dim = either_dict_or_kwargs(dim, window_kwargs, "rolling")
+
+THINKS: We need to check what is _weighted_cls. Search for that.
+SAYS: 
+
+TOOL search: {"query": "_weighted_cls", "path": ""}
+ANSWER: ./xarray/core/dataarray.py:261:    _weighted_cls = weighted.DataArrayWeighted
+./xarray/core/dataset.py:465:    _weighted_cls = weighted.DatasetWeighted
+./xarray/core/common.py:783:        return self._weighted_cls(self, weights)
+
+THINKS: Open weighted module.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/core/weighted.py", "line_start": 1, "line_end": 400}
+ANSWER: xarray/core/weighted.py, lines 1 to 255 of 255
+1: from typing import TYPE_CHECKING, Hashable, Iterable, Optional, Union, overload
+2: 
+3: from .computation import dot
+4: from .options import _get_keep_attrs
+5: 
+6: if TYPE_CHECKING:
+7:     from .dataarray import DataArray, Dataset
+8: 
+9: _WEIGHTED_REDUCE_DOCSTRING_TEMPLA
+
+... 8445 letters left out ...
+
+3:     cls.sum_of_weights.__doc__ = _SUM_OF_WEIGHTS_DOCSTRING.format(cls=cls_name)
+244: 
+245:     cls.sum.__doc__ = _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE.format(
+246:         cls=cls_name, fcn="sum", on_zero="0"
+247:     )
+248: 
+249:     cls.mean.__doc__ = _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE.format(
+250:         cls=cls_name, fcn="mean", on_zero="NaN"
+251:     )
+252: 
+253: 
+254: _inject_docstring(DataArrayWeighted, "DataArray")
+255: _inject_docstring(DatasetWeighted, "Dataset")
+
+THINKS: The weighted mean implementation in Weighted._weighted_mean uses (weighted_sum / sum_of_weights). Weighted_sum = dot(da, weights) computed in Weighted._weighted_sum. sum_of_weights computed as self._reduce(mask, self.weights, dim=dim, skipna=False).
+
+The bug appears when the weights are boolean. The mask from da.notnull() is boolean. So self._reduce(mask, self.weights, ...) in sum_of_weights uses dot with mask boolean and weights boolean. The dot function likely assumes numeric dtype and then casts to numeric but the sum of booleans yields True? Wait, they compute dot(mask, weights). If mask and weights are boolean arrays, mask dot weights is like logical AND? No, dot does elementwise multiply then sum across dims. Let's check xarray.core.computation.dot.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/core/computation.py", "line_start": 1, "line_end": 400}
+ANSWER: xarray/core/computation.py, lines 1 to 300 of 1403
+1: """
+2: Functions for applying functions that act on arrays to xarray's labeled data.
+3: """
+4: import functools
+5: import itertools
+6: import operator
+7: from collections import Counter
+8: from typing import (
+9:     TYPE_CHECKING,
+10:     AbstractSet,
+11:     Any,
+
+
+... 9516 letters left out ...
+
+: 
+286: def collect_dict_values(
+287:     objects: Iterable[Union[Mapping, Any]], keys: Iterable, fill_value: object = None
+288: ) -> List[list]:
+289:     return [
+290:         [obj.get(key, fill_value) if is_dict_like(obj) else obj for obj in objects]
+291:         for key in keys
+292:     ]
+293: 
+294: 
+295: def _as_variables_or_variable(arg):
+296:     try:
+297:         return arg.variables
+298:     except AttributeError:
+299:         try:
+300:             return arg.variable
+
+THINKS: Continue to dot function.
+SAYS: 
+
+TOOL search: {"path": "xarray/core/computation.py", "query": "def dot"}
+ANSWER: 1072:def dot(*arrays, dims=None, **kwargs):
+
+THINKS: Open around it.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/core/computation.py", "line_start": 1060, "line_end": 1110}
+ANSWER: xarray/core/computation.py, lines 1060 to 1110 of 1403
+1060:             *args,
+1061:             signature=signature,
+1062:             join=join,
+1063:             exclude_dims=exclude_dims,
+1064:             keep_attrs=keep_attrs,
+1065:         )
+1066:     elif any(isinstance(a, Variable) for a in args):
+1067:      
+
+... 1085 letters left out ...
+
+= xr.DataArray(np.arange(3 * 2 * 2).reshape(3, 2, 2), dims=["a", "b", "c"])
+1098:     >>> da_c = xr.DataArray(np.arange(2 * 3).reshape(2, 3), dims=["c", "d"])
+1099: 
+1100:     >>> da_a
+1101:     <xarray.DataArray (a: 3, b: 2)>
+1102:     array([[0, 1],
+1103:            [2, 3],
+1104:            [4, 5]])
+1105:     Dimensions without coordinates: a, b
+1106: 
+1107:     >>> da_b
+1108:     <xarray.DataArray (a: 3, b: 2, c: 2)>
+1109:     array([[[ 0,  1],
+1110:             [ 2,  3]],
+
+THINKS: Continue.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/core/computation.py", "line_start": 1110, "line_end": 1170}
+ANSWER: xarray/core/computation.py, lines 1110 to 1170 of 1403
+1110:             [ 2,  3]],
+1111:            [[ 4,  5],
+1112:             [ 6,  7]],
+1113:            [[ 8,  9],
+1114:             [10, 11]]])
+1115:     Dimensions without coordinates: a, b, c
+1116: 
+1117:     >>> da_c
+1118:     <xarray.DataArray (c: 2, d: 3)>
+111
+
+... 1301 letters left out ...
+
+for arr in arrays])
+1157:         )
+1158: 
+1159:     if len(arrays) == 0:
+1160:         raise TypeError("At least one array should be given.")
+1161: 
+1162:     if isinstance(dims, str):
+1163:         dims = (dims,)
+1164: 
+1165:     common_dims = set.intersection(*[set(arr.dims) for arr in arrays])
+1166:     all_dims = []
+1167:     for arr in arrays:
+1168:         all_dims += [d for d in arr.dims if d not in all_dims]
+1169: 
+1170:     einsum_axes = "abcdefghijklmnopqrstuvwxyz"
+
+THINKS: Continue.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/core/computation.py", "line_start": 1170, "line_end": 1240}
+ANSWER: xarray/core/computation.py, lines 1170 to 1240 of 1403
+1170:     einsum_axes = "abcdefghijklmnopqrstuvwxyz"
+1171:     dim_map = {d: einsum_axes[i] for i, d in enumerate(all_dims)}
+1172: 
+1173:     if dims is ...:
+1174:         dims = all_dims
+1175:     elif dims is None:
+1176:         # find dimensions that occur more 
+
+... 2229 letters left out ...
+
+         values to choose from where `cond` is True
+1229:     y : scalar, array, Variable, DataArray or Dataset
+1230:         values to choose from where `cond` is False
+1231: 
+1232:     All dimension coordinates on these objects must be aligned with each
+1233:     other and with `cond`.
+1234: 
+1235:     Returns
+1236:     -------
+1237:     In priority order: Dataset, DataArray, Variable or array, whichever
+1238:     type appears as an input argument.
+1239: 
+1240:     Examples
+
+THINKS: So dot uses einsum and duck_array_ops.einsum. Let's examine duck_array_ops.einsum.
+SAYS: 
+
+TOOL search: {"path": "xarray/core", "query": "def einsum"}
+ANSWER: Nothing found.
+
+THINKS: Search for function name 'einsum' in duck_array_ops.
+SAYS: 
+
+TOOL search: {"path": "xarray/core", "query": "einsum"}
+ANSWER: xarray/core/computation.py:1073:    """Generalized dot product for xarray objects. Like np.einsum, but
+xarray/core/computation.py:1084:        Additional keyword arguments passed to numpy.einsum or
+xarray/core/computation.py:1085:        dask.array.einsum
+xarray/core/computation.py:1170:    einsum_axes = "abcdefghijklm
+
+... 44 letters left out ...
+
+71:    dim_map = {d: einsum_axes[i] for i, d in enumerate(all_dims)}
+xarray/core/computation.py:1191:    # construct einsum subscripts, such as '...abc,...ab->...c'
+xarray/core/computation.py:1204:    # subscripts should be passed to np.einsum as arg, not as kwargs. We need
+xarray/core/computation.py:1206:    func = functools.partial(duck_array_ops.einsum, subscripts, **kwargs)
+xarray/core/duck_array_ops.py:126:einsum = _dask_or_eager_func("einsum", array_args=slice(1, None))
+
+THINKS: Open duck_array_ops.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/core/duck_array_ops.py", "line_start": 1, "line_end": 200}
+ANSWER: xarray/core/duck_array_ops.py, lines 1 to 200 of 604
+1: """Compatibility module defining operations on duck numpy-arrays.
+2: 
+3: Currently, this means Dask or NumPy arrays. None of these functions should
+4: accept or return xarray objects.
+5: """
+6: import contextlib
+7: import inspect
+8: import warnings
+9: from functoo
+
+... 6563 letters left out ...
+
+ dask_array
+186:         and isinstance(arr1, dask_array_type)
+187:         and isinstance(arr2, dask_array_type)
+188:     ):
+189:         # GH3068
+190:         if arr1.name == arr2.name:
+191:             return True
+192:         else:
+193:             return None
+194:     return None
+195: 
+196: 
+197: def allclose_or_equiv(arr1, arr2, rtol=1e-5, atol=1e-8):
+198:     """Like np.allclose, but also allows values to be NaN in both arrays
+199:     """
+200:     arr1 = asarray(arr1)
+
+THINKS: So weighted mean uses sum_of_weights computed by:
+
+```
+mask = da.notnull()
+sum_of_weights = self._reduce(mask, self.weights, dim=dim, skipna=False)
+valid_weights = sum_of_weights != 0.0
+return sum_of_weights.where(valid_weights)
+```
+
+The mask is a DataArray of booleans (True for not null). For all values present here, mask is [True, True, True] (since all data are not null).
+
+But note that da is DataArray([1.,1.,1.]) of float dtype. Its notnull returns a DataArray with dtype 
+
+... 6116 letters left out ...
+
+l and mask also bool. It should return numeric values (int). The dot function likely works fine for bool*float but since mask is bool, weights is bool, dot determines dtype based on first array? Indeed dot's implementation uses duck_array_ops.einsum, which dispatches to np.einsum as `np.einsum(subscripts, *arrays)`. I'm aware that np.einsum with both arrays bool returns bool? Let's check: np.einsum('i,i->', mask, weights) where mask and weights are bool, yields a boolean because multiplication yields bool and sum reduces to bool? Not sure. Let's test using Python manually perhaps. But cannot run outside the repo; but we can use the repo's Python environment via exec.
+
+Let's open a small interactive environment.
+SAYS: 
+
+TOOL exec: {"cmd": "python - <<'PY'\nimport numpy as np\nmask = np.array([True, True, True], dtype=bool)\nweights = np.array([True, True, False], dtype=bool)\nprint('mask * weights =', mask * weights)\nprint('sum via np.sum:', np.sum(mask * weights))\nprint('einsum mask,weights:', np.einsum('i,i->', mask, weights))\nPY"}
+ANSWER: Exit code 0
+mask * weights = [ True  True False]
+sum via np.sum: 2
+einsum mask,weights: True
+
+
+THINKS: Indeed, np.einsum with booleans returns boolean True! That explains. So dot for boolean arrays returns boolean True, not integer 2. This is the bug. The fix: in weighted._sum_of_weights, the dot should treat mask and wgt as numeric (int) or cast mask to int? Ideally sum of weights should be numeric even for boolean weights.
+
+One solution: Convert `mask` to type that can be summed correctly (e.g., `mask.astype(np.int64)` or cast boolean to integer). Or more straightforward: In
+
+... 3638 letters left out ...
+
+occurs only for boolean weights.
+
+Now create test file test_reproduce_bug.py.
+
+It should import xarray as xr, numpy as np. Setup dta and wgt as in MCVE. Use assert? Instead prefer `np.testing.assert_allclose` or just compare .item().
+
+Write test: compute result = dta.weighted(wgt).mean(); then assert result.item() == 1.0. Also assert type is DataArray.
+
+Potentially also check that weighted sum works similarly: `dta.weighted(wgt).sum()` returns 2.0. But original bug is mean.
+
+Add test for boolean weights with shape and more dims? Just minimal.
+
+Now implement patch.
+
+Implement patch in file xarray/core/weighted.py. We'll modify method `_sum_of_weights` at lines 138-150.
+
+Search position.Open around lines 136-152.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/core/weighted.py", "line_start": 130, "line_end": 170}
+ANSWER: xarray/core/weighted.py, lines 130 to 170 of 255
+130:             da = da.fillna(0.0)
+131: 
+132:         # `dot` does not broadcast arrays, so this avoids creating a large
+133:         # DataArray (if `weights` has additional dimensions)
+134:         # maybe add fasttrack (`(da * weights).sum(dims=dim, skipna=skipna)`)
+
+... 969 letters left out ...
+
+)."""
+159: 
+160:         return self._reduce(da, self.weights, dim=dim, skipna=skipna)
+161: 
+162:     def _weighted_mean(
+163:         self,
+164:         da: "DataArray",
+165:         dim: Optional[Union[Hashable, Iterable[Hashable]]] = None,
+166:         skipna: Optional[bool] = None,
+167:     ) -> "DataArray":
+168:         """Reduce a DataArray by a weighted ``mean`` along some dimension(s)."""
+169: 
+170:         weighted_sum = self._weighted_sum(da, dim=dim, skipna=skipna)
+
+THINKS: Now patch:
+
+Replace lines 145-149 with:
+
+```
+# Ensure that weights are numeric when they are boolean, to avoid dot returning boolean.
+if self.weights.dtype.kind == "b":
+    # Cast boolean weights to integer (e.g., 0/1) before reduction.
+    weights_for_sum = self.weights * 1
+else:
+    weights_for_sum = self.weights
+
+sum_of_weights = self._reduce(mask, weights_for_sum, dim=dim, skipna=False)
+
+# 0-weights are not valid
+valid_weights = sum_of_weights != 0.0
+
+return sum_of_weights.where(valid_weights)
+```
+
+Note: DataArray multiplication by scalar returns DataArray; dtype changes.
+
+Potentially we also need to ensure mask is numeric? Not needed; mask * int yields numeric conversion.
+
+Now apply patch.
+
+
+SAYS: 
+
+TOOL apply_patch: {"patch": "*** Begin Patch\n*** Update File: xarray/core/weighted.py\n@@\n-        sum_of_weights = self._reduce(mask, self.weights, dim=dim, skipna=False)\n-\n-        # 0-weights are not valid\n-        valid_weights = sum_of_weights != 0.0\n-\n-        return sum_of_weights.where(valid_weights)\n+        # NOTE: when ``self.weights`` is a boolean array, ``dot`` (used inside\n+        # ``self._reduce``) returns a boolean result because ``np.einsum`` on\n+        # boolean inputs yields a boolean (see NumPy issue).  This leads to an\n+        # incorrect sum of weights (e.g. ``True`` instead of the integer count\n+        # of ``True`` values).  To avoid this, cast boolean weights to an\n+        # integer type before the reduction.  Multiplying the weights by ``1``\n+        # promotes the dtype from ``bool`` to an integer while preserving the\n+        # values (``True`` \u2192 ``1``, ``False`` \u2192 ``0``).\n+        if self.weights.dtype.kind == \"b\":\n+            # ``* 1`` triggers NumPy's type promotion to int64.\n+            weights_for_sum = self.weights * 1\n+        else:\n+            weights_for_sum = self.weights\n+\n+        sum_of_weights = self._reduce(mask, weights_for_sum, dim=dim, skipna=False)\n+\n+        # 0-weights are not valid\n+        valid_weights = sum_of_weights != 0.0\n+\n+        return sum_of_weights.where(valid_weights)\n*** End Patch"}
+ANSWER: Done. Changed: xarray/core/weighted.py
+
+THINKS: Now create test file.
+
+Make new test in appropriate folder. Usually tests reside in `xarray/tests/` or similar. Let's inspect tree.
+SAYS: 
+
+TOOL print_tree: {"path": "", "depth": 2}
+ANSWER: ./
+./CODE_OF_CONDUCT.md
+./HOW_TO_RELEASE.md
+./LICENSE
+./MANIFEST.in
+./README.rst
+./asv_bench/
+./asv_bench/asv.conf.json
+./asv_bench/benchmarks/
+./azure-pipelines.yml
+./ci/
+./ci/azure/
+./ci/min_deps_check.py
+./ci/requirements/
+./conftest.py
+./doc/
+./doc/Makefile
+./doc/README.rst
+./doc/_static/
+./doc/_templates/
+./doc/ap
+
+... 1026 letters left out ...
+
+CES.txt
+./xarray.egg-info/dependency_links.txt
+./xarray.egg-info/not-zip-safe
+./xarray.egg-info/requires.txt
+./xarray.egg-info/scm_file_list.json
+./xarray.egg-info/scm_version.json
+./xarray.egg-info/top_level.txt
+./xarray/
+./xarray/__init__.py
+./xarray/backends/
+./xarray/coding/
+./xarray/conventions.py
+./xarray/convert.py
+./xarray/core/
+./xarray/plot/
+./xarray/py.typed
+./xarray/static/
+./xarray/testing.py
+./xarray/tests/
+./xarray/tutorial.py
+./xarray/ufuncs.py
+./xarray/util/
+
+
+THINKS: Let's inspect xarray/tests.
+SAYS: 
+
+TOOL print_tree: {"path": "xarray/tests", "depth": 2}
+ANSWER: xarray/tests/
+xarray/tests/__init__.py
+xarray/tests/data/
+xarray/tests/data/bears.nc
+xarray/tests/data/example.grib
+xarray/tests/data/example.ict
+xarray/tests/data/example.uamiv
+xarray/tests/data/example_1.nc
+xarray/tests/data/example_1.nc.gz
+xarray/tests/test_accessor_dt.py
+xarray/tests/test_accessor_str.py
+xarray/tes
+
+... 838 letters left out ...
+
+/test_groupby.py
+xarray/tests/test_indexing.py
+xarray/tests/test_interp.py
+xarray/tests/test_merge.py
+xarray/tests/test_missing.py
+xarray/tests/test_nputils.py
+xarray/tests/test_options.py
+xarray/tests/test_plot.py
+xarray/tests/test_print_versions.py
+xarray/tests/test_sparse.py
+xarray/tests/test_testing.py
+xarray/tests/test_tutorial.py
+xarray/tests/test_ufuncs.py
+xarray/tests/test_units.py
+xarray/tests/test_utils.py
+xarray/tests/test_variable.py
+xarray/tests/test_weighted.py
+
+
+THINKS: Check test_weighted.py maybe includes similar tests.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/tests/test_weighted.py", "line_start": 1, "line_end": 400}
+ANSWER: xarray/tests/test_weighted.py, lines 1 to 300 of 311
+1: import numpy as np
+2: import pytest
+3: 
+4: import xarray as xr
+5: from xarray import DataArray
+6: from xarray.tests import assert_allclose, assert_equal, raises_regex
+7: 
+8: 
+9: @pytest.mark.parametrize("as_dataset", (True, False))
+10: def test_weighted_non_DataAr
+
+... 9725 letters left out ...
+
+peration == "sum_of_weights":
+289:         assert weights.attrs == result.attrs
+290:     else:
+291:         assert data.attrs == result.attrs
+292: 
+293:     result = getattr(data.weighted(weights), operation)(keep_attrs=None)
+294:     assert not result.attrs
+295: 
+296:     result = getattr(data.weighted(weights), operation)(keep_attrs=False)
+297:     assert not result.attrs
+298: 
+299: 
+300: @pytest.mark.xfail(reason="xr.Dataset.map does not copy attrs of DataArrays GH: 3595")
+
+THINKS: Scrolling.
+SAYS: 
+
+TOOL open_file: {"path": "xarray/tests/test_weighted.py", "line_start": 300, "line_end": 500}
+ANSWER: xarray/tests/test_weighted.py, lines 300 to 311 of 311
+300: @pytest.mark.xfail(reason="xr.Dataset.map does not copy attrs of DataArrays GH: 3595")
+301: @pytest.mark.parametrize("operation", ("sum", "mean"))
+302: def test_weighted_operations_keep_attr_da_in_ds(operation):
+303:     # GH #3595
+304: 
+305:     weights = DataArray(np.random.randn(2, 2))
+306:     data = DataArray(np.random.randn(2, 2), attrs=dict(attr="data"))
+307:     data = data.to_dataset(name="a")
+308: 
+309:     result = getattr(data.weighted(weights), operation)(keep_attrs=True)
+310: 
+311:     assert data.a.attrs == result.a.attrs
+
+THINKS: We need to add a new test for the bug. However there's existing test for weighted.mean but it likely passes for numeric weights but may fail for boolean weights. There may not be a test for boolean weights in test_weighted. Indeed all weight arrays use DataArray(np.random.randn(...)) or numeric. The snippet we need to test boolean weights.
+
+Simplest test: test_weighted_mean_boolean_weights.
+
+Add a test function in a new file test_weighted_bool_weights.py or add into test_weig
+
+... 923 letters left out ...
+
+al, raises_regex
+```
+
+We could import xr.testing.assert_allclose directly: xr.testing.assert_allclose. Or use `np.testing.assert_allclose`.
+
+Simplify: `assert result.item() == 1.0` given floats. But check that result is DataArray with no dimensions.
+
+Better to use `xr.testing.assert_allclose(result, expected)`. Let's confirm test harness includes `xr.testing`. Typically xarray provides xr.testing.assert_allclose etc.
+
+I think `xr.testing.assert_allclose` works. Use:
+
+```
+xr.testing.assert_allclose(result, 1.0)
+```
+
+Actually assert_allclose expects DataArrays or scalars? In test_weighted they use `assert_allclose(expected, result)`. That function is imported from xarray.tests (a wrapper). Let's open that file.
+
+
+SAYS: 
+
+TOOL open_file: {"path": "xarray/tests/__init__.py", "line_start": 1, "line_end": 200}
+ANSWER: xarray/tests/__init__.py, lines 1 to 169 of 169
+1: import importlib
+2: import platform
+3: import re
+4: import warnings
+5: from contextlib import contextmanager
+6: from distutils import version
+7: from unittest import mock  # noqa: F401
+8: 
+9: import numpy as np
+10: import pytest
+11: from numpy.testing import assert_arr
+
+... 5101 letters left out ...
+
+: 
+158: def assert_identical(a, b):
+159:     __tracebackhide__ = True
+160:     xarray.testing.assert_identical(a, b)
+161:     xarray.testing._assert_internal_invariants(a)
+162:     xarray.testing._assert_internal_invariants(b)
+163: 
+164: 
+165: def assert_allclose(a, b, **kwargs):
+166:     __tracebackhide__ = True
+167:     xarray.testing.assert_allclose(a, b, **kwargs)
+168:     xarray.testing._assert_internal_invariants(a)
+169:     xarray.testing._assert_internal_invariants(b)
+
+THINKS: We'll use assert_allclose.
+
+Thus create test file `xarray/tests/test_reproduce_bug.py` with:
+
+```
+import numpy as np
+import xarray as xr
+from xarray.tests import assert_allclose
+
+def test_weighted_mean_bool_weights():
+    dta = xr.DataArray([1.,1.,1.])
+    wgt = xr.DataArray(np.array([1,1,0], dtype=np.bool_))
+    result = dta.weighted(wgt).mean()
+    expected = xr.DataArray(1.0)
+    assert_allclose(result, expected)
+```
+
+Alternatively just compare .item() etc.
+
+Also maybe test sum_of_weights? Not needed.
+
+Thus responsibilities:
+
+- Add new test file.
+
+Now run pytest on just this test to confirm passes.
+
+
+SAYS: 
+
+TOOL exec: {"cmd": "pytest -q xarray/tests/test_reproduce_bug.py"}
+ANSWER: Exit code 4
+ERROR: file or directory not found: xarray/tests/test_reproduce_bug.py
+
+
+no tests ran in 0.48s
+
+
+THINKS: Test file not yet created. Let's add file.
+
+
+SAYS: 
+
+TOOL apply_patch: {"patch": "*** Begin Patch\n*** Add File: xarray/tests/test_reproduce_bug.py\n+\"\"\"Test reproducing the bug where boolean weights cause an incorrect weighted mean.\n+\n+The original issue reported that ``DataArray.weighted`` would return an\n+incorrect result when the ``weights`` argument was a boolean ``DataArray``.\n+This test ensures that the weighted mean correctly yields ``1.0`` for the\n+example from the bug report.\n+\"\"\"\n+\n+import numpy as np\n+import xarray as xr\n+\n+from xarray.tests import assert_allclose\n+\n+\n+def test_weighted_mean_boolean_weights():\n+    # Simple data array with all values equal to 1.\n+    dta = xr.DataArray([1.0, 1.0, 1.0])\n+\n+    # Boolean weights: two ``True`` values (treated as 1) and one ``False`` (0).\n+    wgt = xr.DataArray(np.array([1, 1, 0], dtype=np.bool_))\n+\n+    # The weighted mean should be ``1.0`` (i.e., sum of weighted values 2 divided\n+    # by sum of weights 2).\n+    result = dta.weighted(wgt).mean()\n+    expected = xr.DataArray(1.0)\n+\n+    assert_allclose(result, expected)\n+\n*** End Patch"}
+ANSWER: Done. Changed: xarray/tests/test_reproduce_bug.py
+
+THINKS: Now run pytest for this test.
+
+
+SAYS: 
+
+TOOL exec: {"cmd": "pytest -q xarray/tests/test_reproduce_bug.py"}
+ANSWER: Exit code 0
+.                                                                        [100%]
+=============================== warnings summary ===============================
+xarray/__init__.py:1
+  /testbed/xarray/__init__.py:1: DeprecationWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/
+
+... 1262 letters left out ...
+
+ils/version.py:345: DeprecationWarning: distutils Version classes are deprecated. Use packaging.version instead.
+    other = LooseVersion(other)
+
+xarray/tests/__init__.py:54
+xarray/tests/__init__.py:54
+  /testbed/xarray/tests/__init__.py:54: DeprecationWarning: distutils Version classes are deprecated. Use packaging.version instead.
+    return version.LooseVersion(vstring)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 11 warnings in 3.12s
+
+
+THINKS: Test passes.
+
+Now run check_work to see if any regressions.
+SAYS: 
+
+TOOL check_work: {"": {}}
+ANSWER: 
+
+CHECKS: all passed

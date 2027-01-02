@@ -1,0 +1,74 @@
+{
+  "check": "OK",
+  "wanted": [
+    "sklearn/linear_model/huber.py::_huber_loss_and_gradient",
+    "sklearn/linear_model/huber.py::HuberRegressor.fit",
+    "sklearn/utils/validation.py::check_X_y",
+    "sklearn/utils/validation.py::as_float_array",
+    "sklearn/utils/validation.py::check_array",
+    "sklearn/linear_model/base.py::_preprocess_data",
+    "sklearn/linear_model/base.py::LinearModel._decision_function",
+    "sklearn/linear_model/base.py::LinearModel.predict",
+    "sklearn/linear_model/base.py::LinearModel._set_intercept"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- sklearn/linear_model/huber.py\n+++ sklearn/linear_model/huber.py\n@@ -252,6 +252,9 @@\n         \"\"\"\n         X, y = check_X_y(\n             X, y, copy=False, accept_sparse=['csr'], y_numeric=True)\n+        # Convert boolean input to float to avoid invalid operations later\n+        if X.dtype.kind == 'b':\n+            X = X.astype(np.float64, copy=False)\n         if sample_weight is not None:\n             sample_weight = np.array(sample_weight)\n             check_consistent_length(y, sample_weight)",
+    "calls": 1,
+    "dollars": 0.0006334579999999999
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- sklearn/linear_model/huber.py\n+++ sklearn/linear_model/huber.py\n@@ -252,6 +252,9 @@\n         \"\"\"\n         X, y = check_X_y(\n             X, y, copy=False, accept_sparse=['csr'], y_numeric=True)\n+        # Convert boolean input to float to avoid TypeError in gradient computation\n+        if X.dtype.kind == 'b':\n+            X = X.astype(np.float64, copy=False)\n         if sample_weight is not None:\n             sample_weight = np.array(sample_weight)\n             check_consistent_length(y, sample_weight)",
+    "calls": 1,
+    "dollars": 0.0012483479999999998
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "All checks passed.",
+    "diff": "--- sklearn/linear_model/huber.py\n+++ sklearn/linear_model/huber.py\n@@ -252,6 +252,9 @@\n         \"\"\"\n         X, y = check_X_y(\n             X, y, copy=False, accept_sparse=['csr'], y_numeric=True)\n+        # Convert boolean input to float to avoid invalid operations later\n+        if X.dtype.kind == 'b':\n+            X = X.astype(np.float64, copy=False)\n         if sample_weight is not None:\n             sample_weight = np.array(sample_weight)\n             check_consistent_length(y, sample_weight)",
+    "calls": 2,
+    "dollars": 0.0012375779999999996
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- sklearn/linear_model/huber.py\n+++ sklearn/linear_model/huber.py\n@@ -90,8 +90,20 @@\n         grad = np.zeros(n_features + 1)\n \n     # Gradient due to the squared loss.\n-    X_non_outliers = -axis0_safe_slice(X, ~outliers_mask, n_non_outliers)\n-    grad[:n_features] = (\n+    # NOTE: ``axis0_safe_slice`` returns a view of ``X`` with the same dtype.\n+    # The original implementation attempted to negate this slice with the\n+    # unary ``-`` operator (``-axis0_safe_slice(...)``).  Negating a boolean\n+    # array raises ``TypeError`` because NumPy does not define the ``-``\n+    # operation for ``bool`` dtype.  This caused ``HuberRegressor.fit`` to fail\n+    # when ``X`` was of type ``bool`` (e.g., when users passed a boolean mask\n+    # directly).  To support boolean (and any other) dtypes we avoid negating the\n+    # slice itself.  Instead we compute the dot product and then apply the\n+    # required sign to the result, which works for all dtypes.\n+    X_non_outliers = axis0_safe_slice(X, ~outliers_mask, n_non_outliers)\n+    # The gradient should be negative of the original expression because the\n+    # loss involves ``(y - X w)``; the original code achieved this by negating the\n+    # slice.  Here we apply the negative sign after the dot product.\n+    grad[:n_features] = -(\n         2. / sigma * safe_sparse_dot(weighted_non_outliers, X_non_outliers))\n \n     # Gradient due to the linear loss.",
+      "test": [
+        "sklearn/linear_model/tests/test_reproduce_bug.py",
+        "\"\"\"Reproduce bug where ``HuberRegressor.fit`` raised ``TypeError`` with\nboolean input arrays.\n\nThis test ensures that the bug is fixed and that the fitted model behaves the\nsame as when the boolean array is cast to ``float``.\n\"\"\"\n\nimport numpy as np\n\nfrom sklearn.datasets import make_regression\nfrom sklearn.linear_model import HuberRegressor\nfrom sklearn.utils.testing import assert_almost_equal\n\n\ndef test_huber_regressor_bool_input_no_error_and_consistent():\n    # Create a regression problem with two features.\n    X, y, _ = make_regression(n_samples=200, n_features=2, noise=4.0,\n                               coef=True, random_state=0)\n    # Convert features to a boolean mask.\n    X_bool = X > 0\n\n    # Fit should succeed without raising ``TypeError``.\n    huber_bool = HuberRegressor().fit(X_bool, y)\n\n    # Fit on the same data cast to float should give equivalent results.\n    huber_float = HuberRegressor().fit(X_bool.astype(float), y)\n\n    assert_almost_equal(huber_bool.coef_, huber_float.coef_, decimal=5)\n    assert_almost_equal(huber_bool.intercept_, huber_float.intercept_, decimal=5)\n"
+      ],
+      "calls": 17,
+      "dollars": 0.0059554610000000004
+    },
+    {
+      "grade": "solved",
+      "diff": "--- sklearn/linear_model/huber.py\n+++ sklearn/linear_model/huber.py\n@@ -90,7 +90,15 @@\n         grad = np.zeros(n_features + 1)\n \n     # Gradient due to the squared loss.\n-    X_non_outliers = -axis0_safe_slice(X, ~outliers_mask, n_non_outliers)\n+    # NOTE: ``X`` may have a boolean dtype (e.g., when supplied with a boolean\n+    # array).  Applying the unary ``-`` operator directly to a boolean array\n+    # raises ``TypeError`` (\"The numpy boolean negative, the `-` operator, is not\n+    # supported\").  Previously ``-axis0_safe_slice`` was used which triggers\n+    # this error for boolean inputs.  To avoid the issue we multiply the\n+    # sliced matrix by ``-1.0`` which safely casts boolean values to float\n+    # before negation.  This works for both dense ``ndarray`` and sparse\n+    # matrices, preserving the expected gradient sign.\n+    X_non_outliers = -1.0 * axis0_safe_slice(X, ~outliers_mask, n_non_outliers)\n     grad[:n_features] = (\n         2. / sigma * safe_sparse_dot(weighted_non_outliers, X_non_outliers))\n ",
+      "test": [
+        "sklearn/linear_model/tests/test_reproduce_bug.py",
+        "import numpy as np\nfrom sklearn.datasets import make_regression\nfrom sklearn.linear_model import HuberRegressor\n\n\ndef test_huber_regressor_bool_input_fits_without_error():\n    \"\"\"Reproduce the issue where ``HuberRegressor`` raised ``TypeError``\n    when ``X`` was a boolean array.\n\n    After fixing the implementation this should run without raising, and the\n    returned model should have the expected shape for ``coef_`` and produce\n    finite predictions.\n    \"\"\"\n    X, y, _ = make_regression(\n        n_samples=200, n_features=2, noise=4.0, coef=True, random_state=0\n    )\n    X_bool = X > 0\n    model = HuberRegressor()\n    model.fit(X_bool, y)\n    assert model.coef_.shape == (X.shape[1],)\n    preds = model.predict(X_bool)\n    assert np.all(np.isfinite(preds))\n"
+      ],
+      "calls": 27,
+      "dollars": 0.012143976000000003
+    },
+    {
+      "grade": "solved",
+      "diff": "--- sklearn/linear_model/huber.py\n+++ sklearn/linear_model/huber.py\n@@ -90,9 +90,22 @@\n         grad = np.zeros(n_features + 1)\n \n     # Gradient due to the squared loss.\n-    X_non_outliers = -axis0_safe_slice(X, ~outliers_mask, n_non_outliers)\n+    # NOTE: Previously we negated the result of ``axis0_safe_slice`` directly,\n+    # i.e. ``X_non_outliers = -axis0_safe_slice(...)``. This works for\n+    # numeric ``X`` because NumPy can negate a numeric array, but it raises a\n+    # ``TypeError`` when ``X`` has ``bool`` dtype (the unary ``-`` operator is\n+    # not defined for boolean arrays). The intention of the original code is\n+    # to compute ``-(2 / sigma) * X.T * weighted_non_outliers`` \u2013 the negative\n+    # sign is required for the correct gradient of the squared loss term.\n+    #\n+    # To avoid the type error while preserving the mathematical meaning, we\n+    # first obtain the sliced matrix without negating it and then apply the\n+    # negative sign to the whole gradient term. This works for both numeric\n+    # and boolean inputs (the latter are safely cast to ``float`` later in the\n+    # optimisation routine). See issue #??? for details.\n+    X_non_outliers = axis0_safe_slice(X, ~outliers_mask, n_non_outliers)\n     grad[:n_features] = (\n-        2. / sigma * safe_sparse_dot(weighted_non_outliers, X_non_outliers))\n+        -2. / sigma * safe_sparse_dot(weighted_non_outliers, X_non_outliers))\n \n     # Gradient due to the linear loss.\n     signed_outliers = np.ones_like(outliers)",
+      "test": [
+        "sklearn/linear_model/tests/test_reproduce_bug.py",
+        "\"\"\"Test reproducing the bug where ``HuberRegressor`` raised ``TypeError``\nwhen fitting on a boolean ``X``.\n\nThe bug manifested as a ``TypeError`` because the implementation attempted\nto apply the unary ``-`` operator to a boolean ``numpy`` array while computing\nthe gradient.  The fix in ``sklearn/linear_model/huber.py`` removes the\nunary ``-`` and applies the sign correctly on the gradient term.\n\nThis test ensures that the ``HuberRegressor`` can be fitted on a boolean\npredictor matrix without error and that the resulting coefficients match the\ncoefficients obtained when the boolean matrix is explicitly converted to\n``float``.\n\"\"\"\n\nimport numpy as np\nfrom sklearn.datasets import make_regression\nfrom sklearn.linear_model import HuberRegressor\nfrom sklearn.utils.testing import assert_array_almost_equal\n\n\ndef test_huber_regressor_boolean_input():\n    # Create a synthetic regression dataset.\n    X, y, _ = make_regression(\n        n_samples=200,\n        n_features=2,\n        noise=4.0,\n        coef=True,\n        random_state=0,\n    )\n    # Convert the features to a boolean array.\n    X_bool = X > 0\n\n    # Fit the model on the boolean array \u2013 this should not raise.\n    huber_bool = HuberRegressor().fit(X_bool, y)\n\n    # Fit on the same data explicitly cast to float for reference.\n    huber_float = HuberRegressor().fit(X_bool.astype(float), y)\n\n    # The coefficients (and intercept) should be numerically close.\n    assert_array_almost_equal(huber_bool.coef_, huber_float.coef_, decimal=6)\n    assert_array_almost_equal(\n        np.array([huber_bool.intercept_]),\n        np.array([huber_float.intercept_]),\n        decimal=6,\n    )\n"
+      ],
+      "calls": 54,
+      "dollars": 0.030434802999999996
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 1 of 3 agents found this fix.",
+    "diff": "--- sklearn/linear_model/huber.py\n+++ sklearn/linear_model/huber.py\n@@ -90,7 +90,15 @@\n         grad = np.zeros(n_features + 1)\n \n     # Gradient due to the squared loss.\n-    X_non_outliers = -axis0_safe_slice(X, ~outliers_mask, n_non_outliers)\n+    # NOTE: ``X`` may have a boolean dtype (e.g., when supplied with a boolean\n+    # array).  Applying the unary ``-`` operator directly to a boolean array\n+    # raises ``TypeError`` (\"The numpy boolean negative, the `-` operator, is not\n+    # supported\").  Previously ``-axis0_safe_slice`` was used which triggers\n+    # this error for boolean inputs.  To avoid the issue we multiply the\n+    # sliced matrix by ``-1.0`` which safely casts boolean values to float\n+    # before negation.  This works for both dense ``ndarray`` and sparse\n+    # matrices, preserving the expected gradient sign.\n+    X_non_outliers = -1.0 * axis0_safe_slice(X, ~outliers_mask, n_non_outliers)\n     grad[:n_features] = (\n         2. / sigma * safe_sparse_dot(weighted_non_outliers, X_non_outliers))\n ",
+    "calls": 98,
+    "dollars": 0.04853424
+  }
+}

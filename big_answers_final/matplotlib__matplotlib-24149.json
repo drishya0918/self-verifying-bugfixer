@@ -1,0 +1,68 @@
+{
+  "check": "OK",
+  "wanted": [
+    "lib/matplotlib/cbook/__init__.py::_safe_first_finite",
+    "lib/matplotlib/axes/_axes.py::Axes.bar",
+    "lib/matplotlib/axes/_axes.py::Axes._convert_dx"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- lib/matplotlib/cbook/__init__.py\n+++ lib/matplotlib/cbook/__init__.py\n@@ -1746,7 +1746,20 @@\n         raise RuntimeError(\"matplotlib does not \"\n                            \"support generators as input\")\n     else:\n-        return next(val for val in obj if safe_isfinite(val))\n+        # Return the first element that is finite. If none are finite (e.g. all NaN),\n+        # fall back to returning the first element itself. This avoids raising\n+        # StopIteration which can break callers like ``Axes._convert_dx`` that\n+        # expect a value even when all entries are non\u2011finite.\n+        for val in obj:\n+            if safe_isfinite(val):\n+                return val\n+        # No finite values found; return the first element (may be NaN or other\n+        # non\u2011finite sentinel). ``obj`` is expected to be indexable here.\n+        try:\n+            return obj[0]\n+        except Exception:\n+            # As a last resort, use the iterator protocol.\n+            return next(iter(obj))\n \n \n def sanitize_sequence(data):",
+    "calls": 1,
+    "dollars": 0.00030851399999999997
+  },
+  "think": {
+    "grade": "wrong fix",
+    "reason": "",
+    "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -2180,13 +2180,15 @@\n             # wrap numpy arrays.\n             try:\n                 x0 = cbook._safe_first_finite(x0)\n-            except (TypeError, IndexError, KeyError):\n-                pass\n+            except (TypeError, IndexError, KeyError, StopIteration):\n+                # If no finite element is found (e.g., all NaNs), fall back to NaN.\n+                x0 = np.nan\n \n             try:\n                 x = cbook._safe_first_finite(xconv)\n-            except (TypeError, IndexError, KeyError):\n-                x = xconv\n+            except (TypeError, IndexError, KeyError, StopIteration):\n+                # If no finite element is found (e.g., all NaNs), fall back to NaN.\n+                x = np.nan\n \n             delist = False\n             if not np.iterable(dx):",
+    "calls": 1,
+    "dollars": 0.0006121339999999999
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "All checks passed.",
+    "diff": "--- lib/matplotlib/cbook/__init__.py\n+++ lib/matplotlib/cbook/__init__.py\n@@ -1746,7 +1746,20 @@\n         raise RuntimeError(\"matplotlib does not \"\n                            \"support generators as input\")\n     else:\n-        return next(val for val in obj if safe_isfinite(val))\n+        # Return the first element that is finite. If none are finite (e.g. all NaN),\n+        # fall back to returning the first element itself. This avoids raising\n+        # StopIteration which can break callers like ``Axes._convert_dx`` that\n+        # expect a value even when all entries are non\u2011finite.\n+        for val in obj:\n+            if safe_isfinite(val):\n+                return val\n+        # No finite values found; return the first element (may be NaN or other\n+        # non\u2011finite sentinel). ``obj`` is expected to be indexable here.\n+        try:\n+            return obj[0]\n+        except Exception:\n+            # As a last resort, use the iterator protocol.\n+            return next(iter(obj))\n \n \n def sanitize_sequence(data):",
+    "calls": 2,
+    "dollars": 0.0006004370000000001
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -2195,9 +2195,17 @@\n             dx = [convert(x0 + ddx) - x for ddx in dx]\n             if delist:\n                 dx = dx[0]\n-        except (ValueError, TypeError, AttributeError):\n-            # if the above fails (for any reason) just fallback to what\n-            # we do by default and convert dx by itself.\n+        except (ValueError, TypeError, AttributeError, StopIteration):\n+            # If the above fails (for any reason) just fallback to the default\n+            # behaviour and convert ``dx`` by itself. ``StopIteration`` can be\n+            # raised when ``cbook._safe_first_finite`` is called on an input\n+            # containing only non\u2011finite values (e.g. an array of ``np.nan``).\n+            # Previously this exception propagated, causing ``Axes.bar`` to\n+            # raise for all\u2011nan ``x`` values. By handling ``StopIteration`` we\n+            # treat the situation the same as any other failure and simply\n+            # return ``convert(dx)`` (the original ``dx`` value, e.g. the default\n+            # bar width). This restores the behaviour from Matplotlib 3.6.0 and\n+            # earlier, where a bar with NaN data was created without error.\n             dx = convert(dx)\n         return dx\n ",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Reproduce bug where ``Axes.bar`` raised for all\u2011NaN input.\n\nThis test mirrors the behaviour described in the bug report.  In Matplotlib\n3.6.0 ``ax.bar([np.nan], [np.nan])`` returned a ``BarContainer`` with a single\n``Rectangle`` whose coordinates were ``nan``.  In 3.6.1 a ``StopIteration``\nexception bubbled up from ``cbook._safe_first_finite``.  The fix in\n``Axes._convert_dx`` catches that exception and restores the original, correct\nbehaviour.\n\"\"\"\n\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport matplotlib.patches as mpatches\n\n\ndef test_bar_all_nan_data():\n    fig, ax = plt.subplots()\n    # No exception should be raised.\n    bar_container = ax.bar([np.nan], [np.nan])\n    # Verify the container has exactly one patch and it is a Rectangle.\n    assert len(bar_container) == 1\n    rect = bar_container[0]\n    assert isinstance(rect, mpatches.Rectangle)\n    # The Rectangle's left coordinate (``get_x``) and height should be NaN.\n    assert np.isnan(rect.get_x()), \"Rectangle x should be NaN\"\n    assert np.isnan(rect.get_height()), \"Rectangle height should be NaN\"\n    plt.close(fig)\n"
+      ],
+      "calls": 23,
+      "dollars": 0.0075557670000000006
+    },
+    {
+      "grade": "solved",
+      "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -2178,14 +2178,24 @@\n             # We can't just cast x0 and dx to numpy arrays because that\n             # removes the units from unit packages like `pint` that\n             # wrap numpy arrays.\n+            # ``cbook._safe_first_finite`` raises ``StopIteration`` when the\n+            # input contains *only* non\u2011finite values (e.g. ``np.nan``).  In the\n+            # original implementation this exception was not caught, which caused\n+            # ``Axes.bar`` to raise for all\u2011nan ``x`` data (see issue).  We now\n+            # treat this case the same way as other failures: ignore the\n+            # exception and fall back to the original ``x0``/``xconv`` values.\n             try:\n                 x0 = cbook._safe_first_finite(x0)\n-            except (TypeError, IndexError, KeyError):\n+            except (TypeError, IndexError, KeyError, StopIteration):\n+                # If no finite element can be found (or other lookup error),\n+                # keep ``x0`` unchanged so the fallback conversion later will\n+                # handle it.\n                 pass\n \n             try:\n                 x = cbook._safe_first_finite(xconv)\n-            except (TypeError, IndexError, KeyError):\n+            except (TypeError, IndexError, KeyError, StopIteration):\n+                # ``xconv`` may consist entirely of NaNs; use it directly.\n                 x = xconv\n \n             delist = False",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Test reproducing the issue where ``Axes.bar`` raises with all-NaN data.\n\nHistorically ``Axes.bar`` would raise a ``StopIteration`` when both ``x`` and\n``height`` consisted entirely of ``np.nan`` values (see Matplotlib 3.6.1).  The\nbug has been fixed by handling ``StopIteration`` in the internal conversion\nroutine.  This test verifies that the call now succeeds and that the created\n``Rectangle`` has ``NaN`` for its position and size.\n\"\"\"\n\nimport numpy as np\nimport matplotlib.pyplot as plt\n\n\ndef test_bar_all_nan_does_not_raise():\n    \"\"\"Calling ``ax.bar`` with NaN data should not raise an exception.\n\n    The returned ``BarContainer`` should contain a single ``Rectangle`` whose\n    ``x`` coordinate and ``height`` are NaN.\n    \"\"\"\n    fig, ax = plt.subplots()\n    # Should not raise StopIteration or any other exception.\n    container = ax.bar([np.nan], [np.nan])\n    # Verify that a single patch was created.\n    assert len(container) == 1\n    rect = container[0]\n    # The ``x`` coordinate (left side) and ``height`` should both be NaN.\n    assert np.isnan(rect.get_x())\n    assert np.isnan(rect.get_height())\n    # ``datavalues`` stores the heights for vertical bars.\n    assert np.isnan(container.datavalues[0])\n    # Clean up the figure to avoid resource warnings.\n    plt.close(fig)\n"
+      ],
+      "calls": 46,
+      "dollars": 0.019106860999999996
+    },
+    {
+      "grade": "solved",
+      "diff": "--- lib/matplotlib/cbook/__init__.py\n+++ lib/matplotlib/cbook/__init__.py\n@@ -1743,10 +1743,28 @@\n         # TODO do the finite filtering on this\n         return obj[0]\n     elif isinstance(obj, collections.abc.Iterator):\n+        # Generators are not supported for the \"skip_nonfinite\" case because they\n+        # cannot be rewound. Keep the existing RuntimeError to match historic\n+        # behaviour.\n         raise RuntimeError(\"matplotlib does not \"\n                            \"support generators as input\")\n     else:\n-        return next(val for val in obj if safe_isfinite(val))\n+        # ``obj`` is an iterable (list, tuple, numpy array, etc.).  The original\n+        # implementation attempted to return the first *finite* element using a\n+        # generator expression.  However, when *all* values are non\u2011finite (e.g.\n+        # ``[np.nan, np.nan]``), ``next(...)`` raises ``StopIteration`` which\n+        # propagates up and surfaces as an unexpected exception (see issue with\n+        # ``Axes.bar`` on all\u2011NaN data).  In those cases we fall back to returning\n+        # the first element of ``obj`` \u2013 which may be ``nan`` \u2013 allowing the\n+        # caller to continue with unit conversion.  If ``obj`` is empty we still\n+        # raise ``StopIteration`` as before, reflecting that there is no element\n+        # to return.\n+        try:\n+            return next(val for val in obj if safe_isfinite(val))\n+        except StopIteration:\n+            # No finite element found; return the first (non\u2011finite) element.\n+            # ``iter(obj)`` works for NumPy arrays and standard Python iterables.\n+            return next(iter(obj))\n \n \n def sanitize_sequence(data):",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Reproduction test for the issue where ``Axes.bar`` raised an exception\nwhen all x values were ``NaN``.\n\nThis test mirrors the minimal example from the bug report.  After applying the\nfix to ``cbook._safe_first_finite`` the call should succeed and produce a\n``BarContainer`` whose patch has ``NaN`` for its x coordinate and height.\n\"\"\"\n\nimport matplotlib\nmatplotlib.use('Agg')\n\nimport numpy as np\nimport matplotlib.pyplot as plt\n\n\ndef test_bar_all_nan_no_exception():\n    fig, ax = plt.subplots()\n    # The call must not raise.\n    container = ax.bar([np.nan], [np.nan])\n    assert len(container) == 1\n    rect = container[0]\n    # Verify the rectangle's properties are NaN.\n    assert np.isnan(rect.get_x())\n    assert np.isnan(rect.get_height())\n    plt.close(fig)\n"
+      ],
+      "calls": 24,
+      "dollars": 0.007184271
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 1 of 3 agents found this fix.",
+    "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -2195,9 +2195,17 @@\n             dx = [convert(x0 + ddx) - x for ddx in dx]\n             if delist:\n                 dx = dx[0]\n-        except (ValueError, TypeError, AttributeError):\n-            # if the above fails (for any reason) just fallback to what\n-            # we do by default and convert dx by itself.\n+        except (ValueError, TypeError, AttributeError, StopIteration):\n+            # If the above fails (for any reason) just fallback to the default\n+            # behaviour and convert ``dx`` by itself. ``StopIteration`` can be\n+            # raised when ``cbook._safe_first_finite`` is called on an input\n+            # containing only non\u2011finite values (e.g. an array of ``np.nan``).\n+            # Previously this exception propagated, causing ``Axes.bar`` to\n+            # raise for all\u2011nan ``x`` values. By handling ``StopIteration`` we\n+            # treat the situation the same as any other failure and simply\n+            # return ``convert(dx)`` (the original ``dx`` value, e.g. the default\n+            # bar width). This restores the behaviour from Matplotlib 3.6.0 and\n+            # earlier, where a bar with NaN data was created without error.\n             dx = convert(dx)\n         return dx\n ",
+    "calls": 93,
+    "dollars": 0.033846899
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "check": "OK",
+  "wanted": [
+    "lib/matplotlib/legend.py::Legend.__init__"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- lib/matplotlib/legend.py\n+++ lib/matplotlib/legend.py\n@@ -360,7 +360,7 @@\n         \"\"\"\n         # local import only to avoid circularity\n         from matplotlib.axes import Axes\n-        from matplotlib.figure import Figure\n+        from matplotlib.figure import Figure, FigureBase\n \n         super().__init__()\n \n@@ -434,7 +434,7 @@\n             self.isaxes = True\n             self.axes = parent\n             self.set_figure(parent.figure)\n-        elif isinstance(parent, Figure):\n+        elif isinstance(parent, (Figure, FigureBase)):\n             self.isaxes = False\n             self.set_figure(parent)\n         else:",
+    "calls": 1,
+    "dollars": 0.00018734900000000007
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- lib/matplotlib/legend.py\n+++ lib/matplotlib/legend.py\n@@ -360,7 +360,7 @@\n         \"\"\"\n         # local import only to avoid circularity\n         from matplotlib.axes import Axes\n-        from matplotlib.figure import Figure\n+        from matplotlib.figure import Figure, FigureBase\n \n         super().__init__()\n \n@@ -434,7 +434,7 @@\n             self.isaxes = True\n             self.axes = parent\n             self.set_figure(parent.figure)\n-        elif isinstance(parent, Figure):\n+        elif isinstance(parent, FigureBase):\n             self.isaxes = False\n             self.set_figure(parent)\n         else:",
+    "calls": 1,
+    "dollars": 0.006814799
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "All checks passed.",
+    "diff": "--- lib/matplotlib/legend.py\n+++ lib/matplotlib/legend.py\n@@ -360,7 +360,7 @@\n         \"\"\"\n         # local import only to avoid circularity\n         from matplotlib.axes import Axes\n-        from matplotlib.figure import Figure\n+        from matplotlib.figure import Figure, FigureBase\n \n         super().__init__()\n \n@@ -434,7 +434,7 @@\n             self.isaxes = True\n             self.axes = parent\n             self.set_figure(parent.figure)\n-        elif isinstance(parent, Figure):\n+        elif isinstance(parent, (Figure, FigureBase)):\n             self.isaxes = False\n             self.set_figure(parent)\n         else:",
+    "calls": 2,
+    "dollars": 0.00045418300000000036
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- lib/matplotlib/legend.py\n+++ lib/matplotlib/legend.py\n@@ -360,7 +360,14 @@\n         \"\"\"\n         # local import only to avoid circularity\n         from matplotlib.axes import Axes\n-        from matplotlib.figure import Figure\n+        # Import both Figure and FigureBase.  SubFigure inherits from FigureBase\n+        # (but not from Figure), so a legend created for a SubFigure should be\n+        # accepted as a valid parent.  Previously the code only allowed\n+        # ``Figure`` which caused ``TypeError: Legend needs either Axes or Figure\n+        # as parent`` when ``SubFigure.legend()`` was called.  Accepting\n+        # ``FigureBase`` mirrors the logic used elsewhere (e.g. in FigureBase\n+        # methods) and restores expected behaviour.\n+        from matplotlib.figure import Figure, FigureBase\n \n         super().__init__()\n \n@@ -434,7 +441,11 @@\n             self.isaxes = True\n             self.axes = parent\n             self.set_figure(parent.figure)\n-        elif isinstance(parent, Figure):\n+        # Accept both Figure and any subclass of FigureBase (including\n+        # SubFigure) as a valid parent.  ``Figure`` is already a subclass of\n+        # ``FigureBase`` but keeping the explicit ``Figure`` check retains the\n+        # original intent, while ``FigureBase`` ensures SubFigure works.\n+        elif isinstance(parent, (Figure, FigureBase)):\n             self.isaxes = False\n             self.set_figure(parent)\n         else:",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Reproduction test for the SubFigure legend bug.\n\nThe original issue raised an exception when calling ``legend`` on a\n``SubFigure`` because ``matplotlib.legend.Legend`` only accepted a ``Figure``\nas a valid parent.  After the fix, the call should succeed and return a\n``Legend`` object containing the expected label.\n\"\"\"\n\nimport matplotlib\n\n# Ensure a head\u2011less backend for the test environment.\nmatplotlib.use('Agg', force=True)\n\nimport matplotlib.pyplot as plt\nfrom matplotlib.legend import Legend\n\n\ndef test_reproduce_bug():\n    # Create a Figure and a single SubFigure.\n    fig = plt.figure()\n    subfig = fig.subfigures()\n    ax = subfig.subplots()\n    # Plot a line with a label.\n    ax.plot([0, 1, 2], [0, 1, 2], label=\"test\")\n    # Call legend on the SubFigure \u2013 should not raise.\n    leg = subfig.legend()\n    assert isinstance(leg, Legend)\n    # Verify that the legend includes the label \"test\".\n    assert any(t.get_text() == \"test\" for t in leg.get_texts())\n"
+      ],
+      "calls": 51,
+      "dollars": 0.017998986499999998
+    },
+    {
+      "grade": "solved",
+      "diff": "--- lib/matplotlib/legend.py\n+++ lib/matplotlib/legend.py\n@@ -358,9 +358,12 @@\n         2 floats, which is interpreted as the lower-left corner of the legend\n         in the normalized axes coordinate.\n         \"\"\"\n-        # local import only to avoid circularity\n+        # local import only to avoid circularity.  Import ``FigureBase`` as\n+        # well so that ``SubFigure`` (which inherits from ``FigureBase`` but\n+        # not from ``Figure``) can be used as a parent for a legend.  The\n+        # ``Figure`` import is retained for backwards compatibility.\n         from matplotlib.axes import Axes\n-        from matplotlib.figure import Figure\n+        from matplotlib.figure import Figure, FigureBase\n \n         super().__init__()\n \n@@ -434,7 +437,11 @@\n             self.isaxes = True\n             self.axes = parent\n             self.set_figure(parent.figure)\n-        elif isinstance(parent, Figure):\n+        # ``SubFigure`` is a subclass of ``FigureBase`` (but not ``Figure``),\n+        # and should be accepted as a valid figure parent for a legend.\n+        # Accept both ``Figure`` and ``FigureBase`` to maintain compatibility\n+        # with existing code and to support subfigures.\n+        elif isinstance(parent, (Figure, FigureBase)):\n             self.isaxes = False\n             self.set_figure(parent)\n         else:",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Test reproducing the SubFigure legend bug.\n\nPrior to the fix, calling ``SubFigure.legend()`` raised a ``TypeError``\nbecause ``Legend`` only accepted ``Figure`` (not ``SubFigure``) as a parent.\nThe fix expands the accepted parent types to include ``FigureBase``,\nallowing a legend to be added to a subfigure.\n\"\"\"\n\nimport matplotlib\nmatplotlib.use(\"Agg\")  # Use a non\u2011interactive backend for testing.\nimport matplotlib.pyplot as plt\n\n\ndef test_reproduce_bug():\n    \"\"\"Create a SubFigure and add a legend without error.\n\n    The legend must contain the label defined on the plotted line.\n    \"\"\"\n    fig = plt.figure()\n    subfig = fig.subfigures()  # returns a SubFigure instance (squeezed)\n    ax = subfig.subplots()\n    ax.plot([0, 1, 2], [0, 1, 2], label=\"test\")\n    legend = subfig.legend()\n    assert legend is not None\n    # Ensure the legend has the expected label text.\n    texts = legend.get_texts()\n    assert any(t.get_text() == \"test\" for t in texts)\n"
+      ],
+      "calls": 36,
+      "dollars": 0.0105625335
+    },
+    {
+      "grade": "solved",
+      "diff": "--- lib/matplotlib/legend.py\n+++ lib/matplotlib/legend.py\n@@ -358,9 +358,14 @@\n         2 floats, which is interpreted as the lower-left corner of the legend\n         in the normalized axes coordinate.\n         \"\"\"\n-        # local import only to avoid circularity\n+        # local import only to avoid circularity. Import ``FigureBase`` in addition\n+        # to ``Figure`` so that a ``SubFigure`` (which inherits from ``FigureBase``)\n+        # can be used as a parent for a legend. ``SubFigure`` behaves like a\n+        # figure for legends, and the original implementation only accepted a\n+        # ``Figure`` instance, raising ``TypeError`` for ``SubFigure``.  This fix\n+        # mirrors the upstream suggestion to check against ``FigureBase``.\n         from matplotlib.axes import Axes\n-        from matplotlib.figure import Figure\n+        from matplotlib.figure import Figure, FigureBase\n \n         super().__init__()\n \n@@ -434,7 +439,9 @@\n             self.isaxes = True\n             self.axes = parent\n             self.set_figure(parent.figure)\n-        elif isinstance(parent, Figure):\n+        # ``SubFigure`` is a subclass of ``FigureBase`` (but not of ``Figure``),\n+        # and should be treated like a figure when creating a legend.\n+        elif isinstance(parent, FigureBase):\n             self.isaxes = False\n             self.set_figure(parent)\n         else:",
+      "test": null,
+      "calls": 60,
+      "dollars": 0.0220119385
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 2 of 2 tests that show the bug. 2 of 3 agents found this fix.",
+    "diff": "--- lib/matplotlib/legend.py\n+++ lib/matplotlib/legend.py\n@@ -358,9 +358,12 @@\n         2 floats, which is interpreted as the lower-left corner of the legend\n         in the normalized axes coordinate.\n         \"\"\"\n-        # local import only to avoid circularity\n+        # local import only to avoid circularity.  Import ``FigureBase`` as\n+        # well so that ``SubFigure`` (which inherits from ``FigureBase`` but\n+        # not from ``Figure``) can be used as a parent for a legend.  The\n+        # ``Figure`` import is retained for backwards compatibility.\n         from matplotlib.axes import Axes\n-        from matplotlib.figure import Figure\n+        from matplotlib.figure import Figure, FigureBase\n \n         super().__init__()\n \n@@ -434,7 +437,11 @@\n             self.isaxes = True\n             self.axes = parent\n             self.set_figure(parent.figure)\n-        elif isinstance(parent, Figure):\n+        # ``SubFigure`` is a subclass of ``FigureBase`` (but not ``Figure``),\n+        # and should be accepted as a valid figure parent for a legend.\n+        # Accept both ``Figure`` and ``FigureBase`` to maintain compatibility\n+        # with existing code and to support subfigures.\n+        elif isinstance(parent, (Figure, FigureBase)):\n             self.isaxes = False\n             self.set_figure(parent)\n         else:",
+    "calls": 147,
+    "dollars": 0.0505734585
+  }
+}

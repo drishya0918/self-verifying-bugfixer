@@ -1,0 +1,72 @@
+{
+  "check": "OK",
+  "wanted": [
+    "src/_pytest/pathlib.py::visit",
+    "src/_pytest/main.py::Session._recurse",
+    "src/_pytest/main.py::Session._collectfile",
+    "src/_pytest/python.py::Package._recurse",
+    "src/_pytest/python.py::Package._collectfile",
+    "src/_pytest/python.py::Package.isinitpath",
+    "src/_pytest/config/findpaths.py::locate_config"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- src/_pytest/pathlib.py\n+++ src/_pytest/pathlib.py\n@@ -558,7 +558,7 @@\n     entries = sorted(os.scandir(path), key=lambda entry: entry.name)\n     yield from entries\n     for entry in entries:\n-        if entry.is_dir(follow_symlinks=False) and recurse(entry):\n+        if entry.is_dir() and recurse(entry):\n             yield from visit(entry.path, recurse)\n \n ",
+    "calls": 1,
+    "dollars": 0.00037499700000000007
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- src/_pytest/pathlib.py\n+++ src/_pytest/pathlib.py\n@@ -558,7 +558,7 @@\n     entries = sorted(os.scandir(path), key=lambda entry: entry.name)\n     yield from entries\n     for entry in entries:\n-        if entry.is_dir(follow_symlinks=False) and recurse(entry):\n+        if entry.is_dir() and recurse(entry):\n             yield from visit(entry.path, recurse)\n \n ",
+    "calls": 1,
+    "dollars": 0.001139997
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "Broke nothing, but no test shows the bug.",
+    "diff": "--- src/_pytest/pathlib.py\n+++ src/_pytest/pathlib.py\n@@ -558,7 +558,7 @@\n     entries = sorted(os.scandir(path), key=lambda entry: entry.name)\n     yield from entries\n     for entry in entries:\n-        if entry.is_dir(follow_symlinks=False) and recurse(entry):\n+        if entry.is_dir() and recurse(entry):\n             yield from visit(entry.path, recurse)\n \n ",
+    "calls": 3,
+    "dollars": 0.0011572550000000003
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- src/_pytest/pathlib.py\n+++ src/_pytest/pathlib.py\n@@ -558,7 +558,15 @@\n     entries = sorted(os.scandir(path), key=lambda entry: entry.name)\n     yield from entries\n     for entry in entries:\n-        if entry.is_dir(follow_symlinks=False) and recurse(entry):\n+        # NOTE: Historically ``follow_symlinks=False`` was used here which meant that\n+        # directories that were symlinks were ignored during test collection.\n+        # This regression broke the expected behavior where pytest would follow\n+        # symlinked directories just like normal directories (see issue regression\n+        # in pytest 6.1.0).  The default ``follow_symlinks=True`` restores the\n+        # previous semantics and allows test files inside symlinked directories to\n+        # be discovered.  ``os.DirEntry.is_dir`` follows symlinks by default, so\n+        # we simply omit the argument.\n+        if entry.is_dir() and recurse(entry):\n             yield from visit(entry.path, recurse)\n \n ",
+      "test": [
+        "testing/test_reproduce_bug.py",
+        "\"\"\"Test that pytest follows symlinked directories during test collection.\n\nThe bug described in the issue report manifested as pytest ignoring any\ndirectory that was a symbolic link, causing tests inside that directory not to be\ncollected.  The fix removes the ``follow_symlinks=False`` flag in the\n``visit`` helper, restoring the default behaviour of following symlinks.\n\nThis test creates a temporary real directory containing a simple test file, then\ncreates a symlink to that directory and runs pytest on the symlink.  The test\ninside the symlinked directory should be collected and executed.\n\"\"\"\n\nimport pytest\n\nfrom _pytest.pathlib import symlink_or_skip\n\n\ndef test_symlinked_directory_is_collected(testdir):\n    \"\"\"Create a symlink to a directory containing a test and ensure it is run.\n    \"\"\"\n    # Create a real directory with a simple passing test.\n    real = testdir.mkdir(\"real_dir\")\n    real.join(\"test_inside.py\").write(\n        \"def test_success():\\n    assert True\\n\"\n    )\n\n    # Create a symlink named ``link`` that points to ``real_dir``.\n    link = testdir.tmpdir.join(\"link\")\n    symlink_or_skip(real, link)\n\n    # Run pytest on the symlinked directory with verbose output to see nodeids.\n    result = testdir.runpytest(\"-v\", str(link))\n    # The test should be collected and passed.\n    result.stdout.fnmatch_lines([\"*test_inside.py::test_success PASSED*\"])\n    assert result.ret == 0\n"
+      ],
+      "calls": 60,
+      "dollars": 0.0296907085
+    },
+    {
+      "grade": "solved",
+      "diff": "--- src/_pytest/pathlib.py\n+++ src/_pytest/pathlib.py\n@@ -558,7 +558,12 @@\n     entries = sorted(os.scandir(path), key=lambda entry: entry.name)\n     yield from entries\n     for entry in entries:\n-        if entry.is_dir(follow_symlinks=False) and recurse(entry):\n+        # ``follow_symlinks=False`` prevented recursion into symlinked\n+        # directories, causing them to be ignored during test collection.\n+        # The previous behaviour (prior to the regression in pytest 6.1.0)\n+        # followed symlinks, which is the expected default for test discovery.\n+        # ``Path.is_dir()`` follows symlinks by default, so we simply use it.\n+        if entry.is_dir() and recurse(entry):\n             yield from visit(entry.path, recurse)\n \n ",
+      "test": [
+        "testing/test_reproduce_bug.py",
+        "import textwrap\n\nimport pytest\nfrom _pytest.pathlib import symlink_or_skip\n\n\ndef test_symlinked_directory_collection(testdir):\n    \"\"\"Test that a symlinked *subdirectory* is followed during collection.\n\n    The regression introduced in pytest 6.1.0 caused ``visit`` to ignore\n    symlinked directories when recursing into a directory tree (``follow_symlinks``\n    was set to ``False``). This test creates a top\u2011level ``root`` directory, a\n    real subdirectory ``real`` containing a test, and a symlink ``sym`` that\n    points to ``real``. Running pytest on ``root`` should collect the test via the\n    symlinked path ``sym``.\n    \"\"\"\n    # Create a top\u2011level root directory.\n    root = testdir.mkdir(\"root\")\n    # Create a real subdirectory with a simple test file.\n    real = root.mkdir(\"real\")\n    real.join(\"test_foo.py\").write(\n        textwrap.dedent(\n            \"\"\"\n            def test_foo():\n                assert True\n            \"\"\"\n        )\n    )\n\n    # Create a symlink inside ``root`` that points to the ``real`` directory.\n    symlink = root.join(\"sym\")\n    symlink_or_skip(real, symlink, target_is_directory=True)\n\n    # Run pytest on the ``root`` directory.\n    result = testdir.runpytest(\"-v\", str(root))\n    # The test should be discovered via the symlinked path.\n    # Both the real directory and the symlinked one should be collected.\n    result.stdout.fnmatch_lines(\n        [\n            \"root/real/test_foo.py::test_foo PASSED*\",\n            \"root/sym/test_foo.py::test_foo PASSED*\",\n            \"*2 passed*\",\n        ]\n    )\n    assert result.ret == 0\n"
+      ],
+      "calls": 30,
+      "dollars": 0.013285456
+    },
+    {
+      "grade": "solved",
+      "diff": "--- src/_pytest/pathlib.py\n+++ src/_pytest/pathlib.py\n@@ -556,9 +556,18 @@\n     Entries at each directory level are sorted.\n     \"\"\"\n     entries = sorted(os.scandir(path), key=lambda entry: entry.name)\n+    # Yield the entries we found in the current directory. The order is sorted for\n+    # deterministic behaviour across platforms.\n     yield from entries\n+    # NOTE: Prior to pytest 6.1.0, symlinked directories were followed during\n+    # collection. A regression introduced `follow_symlinks=False`, causing pytest\n+    # to ignore such directories entirely (they were not traversed). The expected\n+    # behaviour is to *follow* symlinks, so we revert to the default semantics\n+    # by calling ``is_dir()`` without disabling symlink following. This restores\n+    # collection of tests located inside symlinked directories.\n     for entry in entries:\n-        if entry.is_dir(follow_symlinks=False) and recurse(entry):\n+        # ``is_dir()`` follows symlinks by default (follow_symlinks=True).\n+        if entry.is_dir() and recurse(entry):\n             yield from visit(entry.path, recurse)\n \n ",
+      "test": [
+        "testing/test_reproduce_bug.py",
+        "import pytest\n\nfrom _pytest.pathlib import symlink_or_skip\n\n\ndef test_symlinked_dir_is_collected(testdir):\n    \"\"\"Symlinked directories inside a test root should be traversed.\n\n    This reproduces the regression introduced in pytest 6.1.0 where the\n    ``visit`` function used ``entry.is_dir(follow_symlinks=False)``. The\n    result was that sub\u2011directories that are symlinks were ignored during\n    test collection. The fix restores the previous behavior by following\n    symlinks.\n    \"\"\"\n    # Create an external directory containing a test file.\n    external = testdir.tmpdir.mkdir(\"external\")\n    external.join(\"test_external.py\").write(\n        \"def test_external():\\n    assert True\"\n    )\n\n    # Create a symlink in the test root that points to the external directory.\n    link = testdir.tmpdir.join(\"link_to_external\")\n    symlink_or_skip(str(external), link)\n\n    # Run pytest while ignoring the real ``external`` directory to avoid double\n    # collection of the same test via the real path.\n    result = testdir.runpytest(\"-v\", \"--ignore=external\")\n    result.assert_outcomes(passed=1)\n    result.stdout.fnmatch_lines([\n        \"link_to_external/test_external.py::test_external PASSED*\"\n    ])\n"
+      ],
+      "calls": 31,
+      "dollars": 0.0131731835
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 2 of 2 tests that show the bug. 3 of 3 agents found this fix.",
+    "diff": "--- src/_pytest/pathlib.py\n+++ src/_pytest/pathlib.py\n@@ -558,7 +558,12 @@\n     entries = sorted(os.scandir(path), key=lambda entry: entry.name)\n     yield from entries\n     for entry in entries:\n-        if entry.is_dir(follow_symlinks=False) and recurse(entry):\n+        # ``follow_symlinks=False`` prevented recursion into symlinked\n+        # directories, causing them to be ignored during test collection.\n+        # The previous behaviour (prior to the regression in pytest 6.1.0)\n+        # followed symlinks, which is the expected default for test discovery.\n+        # ``Path.is_dir()`` follows symlinks by default, so we simply use it.\n+        if entry.is_dir() and recurse(entry):\n             yield from visit(entry.path, recurse)\n \n ",
+    "calls": 121,
+    "dollars": 0.056149348
+  }
+}

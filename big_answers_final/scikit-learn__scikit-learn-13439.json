@@ -1,0 +1,73 @@
+{
+  "check": "OK",
+  "wanted": [
+    "sklearn/pipeline.py::Pipeline.__getitem__",
+    "sklearn/pipeline.py::Pipeline._iter",
+    "sklearn/pipeline.py::Pipeline.__init__",
+    "sklearn/pipeline.py::Pipeline._validate_steps",
+    "sklearn/pipeline.py::Pipeline.named_steps",
+    "sklearn/pipeline.py::Pipeline._final_estimator",
+    "sklearn/pipeline.py::Pipeline.fit",
+    "sklearn/pipeline.py::Pipeline.transform"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- sklearn/pipeline.py\n+++ sklearn/pipeline.py\n@@ -131,6 +131,10 @@\n         self._validate_steps()\n         self.memory = memory\n \n+    def __len__(self):\n+        \"\"\"Return the number of steps in the pipeline.\"\"\"\n+        return len(self.steps)\n+\n     def get_params(self, deep=True):\n         \"\"\"Get parameters for this estimator.\n ",
+    "calls": 1,
+    "dollars": 0.00012005800000000004
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- sklearn/pipeline.py\n+++ sklearn/pipeline.py\n@@ -131,6 +131,10 @@\n         self._validate_steps()\n         self.memory = memory\n \n+    def __len__(self):\n+        \"\"\"Return the number of steps in the pipeline.\"\"\"\n+        return len(self.steps)\n+\n     def get_params(self, deep=True):\n         \"\"\"Get parameters for this estimator.\n ",
+    "calls": 1,
+    "dollars": 0.0005486280000000001
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "All checks passed.",
+    "diff": "--- sklearn/pipeline.py\n+++ sklearn/pipeline.py\n@@ -131,6 +131,10 @@\n         self._validate_steps()\n         self.memory = memory\n \n+    def __len__(self):\n+        \"\"\"Return the number of steps in the pipeline.\"\"\"\n+        return len(self.steps)\n+\n     def get_params(self, deep=True):\n         \"\"\"Get parameters for this estimator.\n ",
+    "calls": 2,
+    "dollars": 0.00026751499999999985
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- sklearn/pipeline.py\n+++ sklearn/pipeline.py\n@@ -219,6 +219,17 @@\n             return self.named_steps[ind]\n         return est\n \n+    def __len__(self):\n+        \"\"\"Return the number of steps in the pipeline.\n+\n+        ``Pipeline`` objects behave like a sequence of estimators.  Implementing\n+        ``__len__`` enables native ``len(pipeline)`` usage as well as slicing\n+        with ``pipeline[:len(pipeline)]`` which previously raised a ``TypeError``\n+        because the ``Pipeline`` class did not define a length.  The length is\n+        simply the number of ``steps`` defined for the pipeline.\n+        \"\"\"\n+        return len(self.steps)\n+\n     @property\n     def _estimator_type(self):\n         return self.steps[-1][1]._estimator_type\n@@ -771,6 +782,15 @@\n                 for name, trans in self.transformer_list\n                 if trans is not None and trans != 'drop')\n \n+    def __len__(self):\n+        \"\"\"Return the number of transformers in the ``FeatureUnion``.\n+\n+        ``FeatureUnion`` behaves like a list of transformer specifications.\n+        Implementing ``__len__`` makes ``len(feature_union)`` work and mirrors\n+        the behaviour of ``Pipeline`` which now also defines ``__len__``.\n+        \"\"\"\n+        return len(self.transformer_list)\n+\n     def get_feature_names(self):\n         \"\"\"Get feature names from all transformers.\n ",
+      "test": [
+        "sklearn/tests/test_reproduce_bug.py",
+        "\"\"\"Tests for the bug where ``Pipeline`` did not implement ``__len__``.\n\nThe original issue reported that ``len(pipe)`` raised ``TypeError`` and that\nexpressions such as ``pipe[:len(pipe)]`` failed because ``Pipeline`` lacked a\n``__len__`` method.  The fix adds ``__len__`` returning the number of steps.\nThis test verifies that the length is reported correctly and that slicing with\nthe length returns an equivalent sub\u2011pipeline.\n\"\"\"\n\nimport pytest\n\nfrom sklearn.pipeline import Pipeline, FeatureUnion\nfrom sklearn.feature_selection import SelectKBest, f_regression\nfrom sklearn.svm import SVC\nfrom sklearn.datasets import make_classification\n\n\ndef test_pipeline_len_and_slice():\n    # Create a simple classification dataset\n    X, y = make_classification(n_informative=5, n_redundant=0, random_state=42)\n    # Build a pipeline with a selector and a classifier\n    selector = SelectKBest(f_regression, k=5)\n    clf = SVC(kernel=\"linear\")\n    pipe = Pipeline([(\"anova\", selector), (\"svc\", clf)])\n\n    # ``len`` should return the number of steps (2 in this case)\n    assert len(pipe) == 2\n\n    # Slicing with the length should return a shallow copy of the pipeline\n    sub_pipe = pipe[:len(pipe)]\n    assert isinstance(sub_pipe, Pipeline)\n    assert len(sub_pipe) == len(pipe)\n    # The steps should be identical (shallow copy, same objects)\n    assert sub_pipe.steps == pipe.steps\n\n\ndef test_feature_union_len():\n    # Ensure that ``FeatureUnion`` also implements ``__len__`` for consistency.\n    from sklearn.decomposition import PCA\n    from sklearn.feature_selection import SelectKBest\n\n    pca = PCA(n_components=2)\n    select = SelectKBest(k=1)\n    fu = FeatureUnion([(\"pca\", pca), (\"select\", select)])\n    assert len(fu) == 2\n    # slicing is not supported for FeatureUnion, but length is.\n"
+      ],
+      "calls": 34,
+      "dollars": 0.012311735999999998
+    },
+    {
+      "grade": "solved",
+      "diff": "--- sklearn/pipeline.py\n+++ sklearn/pipeline.py\n@@ -219,6 +219,16 @@\n             return self.named_steps[ind]\n         return est\n \n+    def __len__(self):\n+        \"\"\"Return the number of steps in the pipeline.\n+\n+        This method enables ``len(pipeline)`` to be used, which is useful for\n+        indexing operations such as ``pipeline[:len(pipeline)]`` that rely on the\n+        length of the pipeline. The length corresponds to the total number of\n+        steps, including the final estimator.\n+        \"\"\"\n+        return len(self.steps)\n+\n     @property\n     def _estimator_type(self):\n         return self.steps[-1][1]._estimator_type",
+      "test": [
+        "sklearn/tests/test_reproduce_bug.py",
+        "\"\"\"Tests for the bug described in the issue: Pipeline should implement ``__len__``.\n\nThe test ensures that ``len(pipe)`` returns the number of steps in the\npipeline and that slicing with ``pipe[:len(pipe)]`` works as expected.\n\"\"\"\n\nimport pytest\n\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import SVC\nfrom sklearn.feature_selection import SelectKBest, f_regression\n\n\ndef test_pipeline_len_and_slice():\n    # Create a simple pipeline with two steps: a transformer and a classifier.\n    pipe = Pipeline([\n        ('anova', SelectKBest(f_regression, k=1)),\n        ('svc', SVC()),\n    ])\n\n    # The length should be equal to the number of steps (including the final estimator).\n    assert len(pipe) == 2\n\n    # Slicing with the full length should return a pipeline with the same steps.\n    sub_pipe = pipe[:len(pipe)]\n    assert isinstance(sub_pipe, Pipeline)\n    assert sub_pipe.steps == pipe.steps\n"
+      ],
+      "calls": 22,
+      "dollars": 0.008706625499999999
+    },
+    {
+      "grade": "solved",
+      "diff": "--- sklearn/pipeline.py\n+++ sklearn/pipeline.py\n@@ -219,6 +219,16 @@\n             return self.named_steps[ind]\n         return est\n \n+    def __len__(self):\n+        \"\"\"Return the number of steps in the pipeline.\n+\n+        This method allows ``len(pipeline)`` to be used, which is required for\n+        slicing operations like ``pipeline[:len(pipeline)]``. It simply returns\n+        the length of the underlying ``steps`` list, mirroring the behaviour of\n+        other container-like objects in the library.\n+        \"\"\"\n+        return len(self.steps)\n+\n     @property\n     def _estimator_type(self):\n         return self.steps[-1][1]._estimator_type",
+      "test": [
+        "sklearn/tests/test_reproduce_bug.py",
+        "\"\"\"Test that the Pipeline implements ``__len__``.\n\nThe absence of ``__len__`` caused ``len(pipe)`` to raise a ``TypeError``.\nThe fix adds a method that returns the number of steps. This test reproduces\nthe original bug and ensures the fix works.\n\"\"\"\n\nimport pytest\n\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\n\ndef test_pipeline_len():\n    \"\"\"Check that ``len(pipeline)`` returns the number of steps.\n\n    A simple pipeline with a transformer and an estimator is constructed.\n    ``len(pipe)`` should equal ``2``. Without the ``__len__`` implementation the\n    call would raise ``TypeError``.\n    \"\"\"\n    pipe = Pipeline([('scaler', StandardScaler()), ('svc', SVC(kernel='linear'))])\n    # The pipeline should have exactly two steps.\n    assert len(pipe) == 2\n"
+      ],
+      "calls": 25,
+      "dollars": 0.009467479499999999
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 1 of 3 agents found this fix.",
+    "diff": "--- sklearn/pipeline.py\n+++ sklearn/pipeline.py\n@@ -219,6 +219,17 @@\n             return self.named_steps[ind]\n         return est\n \n+    def __len__(self):\n+        \"\"\"Return the number of steps in the pipeline.\n+\n+        ``Pipeline`` objects behave like a sequence of estimators.  Implementing\n+        ``__len__`` enables native ``len(pipeline)`` usage as well as slicing\n+        with ``pipeline[:len(pipeline)]`` which previously raised a ``TypeError``\n+        because the ``Pipeline`` class did not define a length.  The length is\n+        simply the number of ``steps`` defined for the pipeline.\n+        \"\"\"\n+        return len(self.steps)\n+\n     @property\n     def _estimator_type(self):\n         return self.steps[-1][1]._estimator_type\n@@ -771,6 +782,15 @@\n                 for name, trans in self.transformer_list\n                 if trans is not None and trans != 'drop')\n \n+    def __len__(self):\n+        \"\"\"Return the number of transformers in the ``FeatureUnion``.\n+\n+        ``FeatureUnion`` behaves like a list of transformer specifications.\n+        Implementing ``__len__`` makes ``len(feature_union)`` work and mirrors\n+        the behaviour of ``Pipeline`` which now also defines ``__len__``.\n+        \"\"\"\n+        return len(self.transformer_list)\n+\n     def get_feature_names(self):\n         \"\"\"Get feature names from all transformers.\n ",
+    "calls": 81,
+    "dollars": 0.030485840999999996
+  }
+}

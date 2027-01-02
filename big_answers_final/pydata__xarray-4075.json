@@ -1,0 +1,71 @@
+{
+  "check": "OK",
+  "wanted": [
+    "xarray/core/weighted.py::Weighted._reduce",
+    "xarray/core/weighted.py::Weighted._sum_of_weights",
+    "xarray/core/weighted.py::Weighted._weighted_sum",
+    "xarray/core/weighted.py::Weighted._weighted_mean",
+    "xarray/core/weighted.py::DataArrayWeighted._implementation",
+    "xarray/core/weighted.py::DatasetWeighted._implementation"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- xarray/core/weighted.py\n+++ xarray/core/weighted.py\n@@ -140,7 +140,9 @@\n         \"\"\" Calculate the sum of weights, accounting for missing values \"\"\"\n \n         # we need to mask data values that are nan; else the weights are wrong\n-        mask = da.notnull()\n+        # Ensure the mask is numeric so that dot product works correctly with\n+        # boolean weights (which otherwise would produce a boolean result).\n+        mask = da.notnull().astype(float)\n \n         sum_of_weights = self._reduce(mask, self.weights, dim=dim, skipna=False)\n ",
+    "calls": 1,
+    "dollars": 0.00019485899999999992
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- xarray/core/weighted.py\n+++ xarray/core/weighted.py\n@@ -141,6 +141,8 @@\n \n         # we need to mask data values that are nan; else the weights are wrong\n         mask = da.notnull()\n+        # Cast mask to float to ensure dot returns numeric sum even when weights are boolean\n+        mask = mask.astype(float)\n \n         sum_of_weights = self._reduce(mask, self.weights, dim=dim, skipna=False)\n ",
+    "calls": 1,
+    "dollars": 0.0011147290000000003
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "All checks passed.",
+    "diff": "--- xarray/core/weighted.py\n+++ xarray/core/weighted.py\n@@ -140,7 +140,9 @@\n         \"\"\" Calculate the sum of weights, accounting for missing values \"\"\"\n \n         # we need to mask data values that are nan; else the weights are wrong\n-        mask = da.notnull()\n+        # Ensure the mask is numeric so that dot product works correctly with\n+        # boolean weights (which otherwise would produce a boolean result).\n+        mask = da.notnull().astype(float)\n \n         sum_of_weights = self._reduce(mask, self.weights, dim=dim, skipna=False)\n ",
+    "calls": 2,
+    "dollars": 0.00041118799999999983
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- xarray/core/weighted.py\n+++ xarray/core/weighted.py\n@@ -142,7 +142,21 @@\n         # we need to mask data values that are nan; else the weights are wrong\n         mask = da.notnull()\n \n-        sum_of_weights = self._reduce(mask, self.weights, dim=dim, skipna=False)\n+        # NOTE: when ``self.weights`` is a boolean array, ``dot`` (used inside\n+        # ``self._reduce``) returns a boolean result because ``np.einsum`` on\n+        # boolean inputs yields a boolean (see NumPy issue).  This leads to an\n+        # incorrect sum of weights (e.g. ``True`` instead of the integer count\n+        # of ``True`` values).  To avoid this, cast boolean weights to an\n+        # integer type before the reduction.  Multiplying the weights by ``1``\n+        # promotes the dtype from ``bool`` to an integer while preserving the\n+        # values (``True`` \u2192 ``1``, ``False`` \u2192 ``0``).\n+        if self.weights.dtype.kind == \"b\":\n+            # ``* 1`` triggers NumPy's type promotion to int64.\n+            weights_for_sum = self.weights * 1\n+        else:\n+            weights_for_sum = self.weights\n+\n+        sum_of_weights = self._reduce(mask, weights_for_sum, dim=dim, skipna=False)\n \n         # 0-weights are not valid\n         valid_weights = sum_of_weights != 0.0",
+      "test": [
+        "xarray/tests/test_reproduce_bug.py",
+        "\"\"\"Test reproducing the bug where boolean weights cause an incorrect weighted mean.\n\nThe original issue reported that ``DataArray.weighted`` would return an\nincorrect result when the ``weights`` argument was a boolean ``DataArray``.\nThis test ensures that the weighted mean correctly yields ``1.0`` for the\nexample from the bug report.\n\"\"\"\n\nimport numpy as np\nimport xarray as xr\n\nfrom xarray.tests import assert_allclose\n\n\ndef test_weighted_mean_boolean_weights():\n    # Simple data array with all values equal to 1.\n    dta = xr.DataArray([1.0, 1.0, 1.0])\n\n    # Boolean weights: two ``True`` values (treated as 1) and one ``False`` (0).\n    wgt = xr.DataArray(np.array([1, 1, 0], dtype=np.bool_))\n\n    # The weighted mean should be ``1.0`` (i.e., sum of weighted values 2 divided\n    # by sum of weights 2).\n    result = dta.weighted(wgt).mean()\n    expected = xr.DataArray(1.0)\n\n    assert_allclose(result, expected)\n"
+      ],
+      "calls": 24,
+      "dollars": 0.00799015
+    },
+    {
+      "grade": "solved",
+      "diff": "--- xarray/core/weighted.py\n+++ xarray/core/weighted.py\n@@ -139,8 +139,16 @@\n     ) -> \"DataArray\":\n         \"\"\" Calculate the sum of weights, accounting for missing values \"\"\"\n \n-        # we need to mask data values that are nan; else the weights are wrong\n-        mask = da.notnull()\n+        # we need to mask data values that are nan; else the weights are wrong.\n+        # ``da.notnull()`` returns a boolean ``DataArray``. When ``weights`` are also\n+        # boolean, the dot product performed by ``self._reduce`` collapses the\n+        # boolean values to a single ``True``/``False`` (see NumPy ``einsum``\n+        # behaviour). To compute a correct numeric sum of weights we must cast the\n+        # mask to an integer type before the reduction. ``astype(int)`` works for\n+        # all supported weight dtypes (bool, int, float) because the multiplication\n+        # will promote the boolean weights to integers as needed, and the final sum\n+        # will be numeric.\n+        mask = da.notnull().astype(int)\n \n         sum_of_weights = self._reduce(mask, self.weights, dim=dim, skipna=False)\n ",
+      "test": [
+        "xarray/tests/test_reproduce_bug.py",
+        "import numpy as np\nimport xarray as xr\nfrom xarray.tests import assert_equal\n\n\ndef test_weighted_mean_boolean_weights():\n    \"\"\"Reproduce the bug where boolean weights caused an incorrect weighted mean.\n\n    Prior to the fix, ``xr.DataArray([1., 1., 1.]).weighted(bool_weights).mean()``\n    returned ``2.0`` instead of ``1.0`` because the sum of weights was computed as a\n    boolean ``True``. The fix casts the mask to an integer before the reduction, so\n    the weighted mean is now correct.\n    \"\"\"\n    data = xr.DataArray([1.0, 1.0, 1.0])\n    bool_weights = xr.DataArray(np.array([1, 1, 0], dtype=np.bool_))\n    result = data.weighted(bool_weights).mean()\n    expected = xr.DataArray(1.0)\n    assert_equal(result, expected)\n"
+      ],
+      "calls": 26,
+      "dollars": 0.011011495999999997
+    },
+    {
+      "grade": "solved",
+      "diff": "--- xarray/core/weighted.py\n+++ xarray/core/weighted.py\n@@ -142,7 +142,15 @@\n         # we need to mask data values that are nan; else the weights are wrong\n         mask = da.notnull()\n \n-        sum_of_weights = self._reduce(mask, self.weights, dim=dim, skipna=False)\n+        # NOTE: ``dot`` uses ``np.einsum`` under the hood, which returns a\n+        # boolean result when both ``mask`` and ``weights`` are boolean.  This\n+        # leads to an incorrect sum of weights (e.g. ``True`` instead of the\n+        # integer count of ``True`` elements) and consequently an incorrect\n+        # weighted mean.  To ensure proper numeric reduction we cast the\n+        # ``weights`` to a numeric type before the dot product.  Multiplying by\n+        # ``1`` works for any dtype: booleans become ``int64``, ints stay the\n+        # same, and floats are unchanged.\n+        sum_of_weights = self._reduce(mask, self.weights * 1, dim=dim, skipna=False)\n \n         # 0-weights are not valid\n         valid_weights = sum_of_weights != 0.0",
+      "test": [
+        "xarray/tests/test_reproduce_bug.py",
+        "import numpy as np\nimport xarray as xr\n\nfrom xarray.tests import assert_allclose\n\n\ndef test_weighted_mean_boolean_weights():\n    \"\"\"Test that ``DataArray.weighted`` works correctly with boolean weights.\n\n    The bug occurs because ``xr.dot`` (used internally to compute the sum of\n    weights) returns a boolean result when both operands are boolean, leading to an\n    incorrect normalisation of the weighted mean. After the fix, the weighted\n    mean should be ``1`` for the example below.\n    \"\"\"\n\n    # DataArray with three identical values.\n    dta = xr.DataArray([1.0, 1.0, 1.0])\n    # Boolean weights: include the first two elements, exclude the last.\n    wgt = xr.DataArray(np.array([1, 1, 0], dtype=np.bool_))\n\n    result = dta.weighted(wgt).mean()\n    expected = xr.DataArray(1.0)\n\n    assert_allclose(result, expected)\n"
+      ],
+      "calls": 32,
+      "dollars": 0.010771428
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 1 of 3 agents found this fix.",
+    "diff": "--- xarray/core/weighted.py\n+++ xarray/core/weighted.py\n@@ -142,7 +142,15 @@\n         # we need to mask data values that are nan; else the weights are wrong\n         mask = da.notnull()\n \n-        sum_of_weights = self._reduce(mask, self.weights, dim=dim, skipna=False)\n+        # NOTE: ``dot`` uses ``np.einsum`` under the hood, which returns a\n+        # boolean result when both ``mask`` and ``weights`` are boolean.  This\n+        # leads to an incorrect sum of weights (e.g. ``True`` instead of the\n+        # integer count of ``True`` elements) and consequently an incorrect\n+        # weighted mean.  To ensure proper numeric reduction we cast the\n+        # ``weights`` to a numeric type before the dot product.  Multiplying by\n+        # ``1`` works for any dtype: booleans become ``int64``, ints stay the\n+        # same, and floats are unchanged.\n+        sum_of_weights = self._reduce(mask, self.weights * 1, dim=dim, skipna=False)\n \n         # 0-weights are not valid\n         valid_weights = sum_of_weights != 0.0",
+    "calls": 82,
+    "dollars": 0.029773073999999997
+  }
+}

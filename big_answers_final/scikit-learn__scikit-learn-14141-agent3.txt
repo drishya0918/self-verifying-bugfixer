@@ -1,0 +1,433 @@
+THINKS: We need to identify the problem described: "Add joblib in show_versions". There is a function "show_versions" somewhere that lists dependencies for the library (maybe scikit-learn?). The bug report says: "joblib should be added to the dependencies listed in show_versions or added to the issue template when sklearn version is > 0.20." It appears the current code likely not listing joblib. We need to add joblib to show_versions to show versions of joblib if present.
+
+Goal: Write a test that reproduces bug: maybe Import of joblib isn't shown when calling something like from sklearn.utils import show_versions? Typical in scikit-learn: they have a function like sklearn.show_versions (module sklearn.show_versions) that prints version numbers for various packages like Python, numpy, scipy, pandas, sklearn, etc. There's also some code that collects version info by iterating over some package names, and maybe joblib missing. I suspect this repository is some extension of scikit-learn? Could be a library "sklearnex"? Or something else.
+
+Let's explore repository.
+SAYS: 
+
+TOOL print_tree: {"path": "", "depth": 2}
+ANSWER: ./
+./CONTRIBUTING.md
+./COPYING
+./ISSUE_TEMPLATE.md
+./MANIFEST.in
+./Makefile
+./PULL_REQUEST_TEMPLATE.md
+./README.rst
+./appveyor.yml
+./azure-pipelines.yml
+./benchmarks/
+./benchmarks/bench_20newsgroups.py
+./benchmarks/bench_covertype.py
+./benchmarks/bench_feature_expansions.py
+./benchmarks/bench_glm.py
+./benchmarks/bench_
+
+... 4104 letters left out ...
+
+
+./sklearn/kernel_approximation.py
+./sklearn/kernel_ridge.py
+./sklearn/linear_model/
+./sklearn/manifold/
+./sklearn/metrics/
+./sklearn/mixture/
+./sklearn/model_selection/
+./sklearn/multiclass.py
+./sklearn/multioutput.py
+./sklearn/naive_bayes.py
+./sklearn/neighbors/
+./sklearn/neural_network/
+./sklearn/pipeline.py
+./sklearn/preprocessing/
+./sklearn/random_projection.py
+./sklearn/semi_supervised/
+./sklearn/setup.py
+./sklearn/svm/
+./sklearn/tests/
+./sklearn/tree/
+./sklearn/utils/
+
+
+THINKS: We have scikit-learn code. There's a show_versions likely under sklearn.utils._show_versions? Let's search.
+SAYS: 
+
+TOOL search: {"path": "", "query": "show_versions", "max_results": 20}
+ANSWER: ./doc/modules/classes.rst:51:   show_versions
+./doc/developers/contributing.rst:155:    >>> sklearn.show_versions()  # doctest: +SKIP
+./doc/developers/tips.rst:143:        import sklearn; sklearn.show_versions()
+./doc/whats_new/v0.20.rst:1548:- |Feature| A utility method :func:`sklearn.show_versions()` was added to
+./s
+
+... 466 letters left out ...
+
+_versions.py:28:def test_show_versions_with_blas(capsys):
+./sklearn/utils/tests/test_show_versions.py:29:    show_versions()
+./sklearn/utils/_show_versions.py:4:adapted from :func:`pandas.show_versions`
+./sklearn/utils/_show_versions.py:100:def show_versions():
+./ISSUE_TEMPLATE.md:47:import sklearn; sklearn.show_versions()
+./scikit_learn.egg-info/SOURCES.txt:1104:sklearn/utils/_show_versions.py
+./scikit_learn.egg-info/SOURCES.txt:1167:sklearn/utils/tests/test_show_versions.py
+
+THINKS: Let's open the show_versions file.
+SAYS: 
+
+TOOL open_file: {"path": "sklearn/utils/_show_versions.py", "line_start": 1, "line_end": 400}
+ANSWER: sklearn/utils/_show_versions.py, lines 1 to 117 of 117
+1: """
+2: Utility methods to print system info for debugging
+3: 
+4: adapted from :func:`pandas.show_versions`
+5: """
+6: # License: BSD 3 clause
+7: 
+8: import platform
+9: import sys
+10: import importlib
+11: 
+12: 
+13: def _get_sys_info():
+14:     """System informatio
+
+... 2244 letters left out ...
+
+ps_info = _get_deps_info()
+105:     blas_info = _get_blas_info()
+106: 
+107:     print('\nSystem:')
+108:     for k, stat in sys_info.items():
+109:         print("{k:>10}: {stat}".format(k=k, stat=stat))
+110: 
+111:     print('\nBLAS:')
+112:     for k, stat in blas_info.items():
+113:         print("{k:>10}: {stat}".format(k=k, stat=stat))
+114: 
+115:     print('\nPython deps:')
+116:     for k, stat in deps_info.items():
+117:         print("{k:>10}: {stat}".format(k=k, stat=stat))
+
+THINKS: The function _get_deps_info currently enumerates dependencies: pip, setuptools, sklearn, numpy, scipy, Cython, pandas, matplotlib. The bug: Add joblib in show_versions. joblib is a separate dependency of scikit-learn used for parallel processing. It may be imported elsewhere, but not listed. The bug says: joblib should be added to the dependencies listed in show_versions or added to the issue template when sklearn version is > 0.20. Not entirely sure about the issue template part, but we need to include joblib in the dependencies in show_versions for scikit-learn >0.20. Actually, what exactly the bug report expects? It says "Add joblib in show_versions joblib should be added to the dependencies listed in show_versions or added to the issue template when sklearn version is > 0.20." So we need to modify code to include joblib. The test might verify that show_versions prints joblib version.
+
+Search for joblib usage in repository.
+SAYS: 
+
+TOOL search: {"path": "", "query": "joblib", "max_results": 20}
+ANSWER: ./build_tools/azure/install.sh:30:                cython=$CYTHON_VERSION joblib=$JOBLIB_VERSION"
+./build_tools/azure/install.sh:65:    python -m pip install pytest pytest-cov cython joblib==$JOBLIB_VERSION
+./build_tools/azure/install.cmd:14:    conda create -n %VIRTUALENV% -q -y python=%PYTHON_VERSION% numpy scipy cyth
+
+... 5018 letters left out ...
+
+s make use of :class:`joblib.Memory` to
+./doc/glossary.rst:1479:        directory, or a :class:`joblib.Memory` instance (or an object with a
+./doc/glossary.rst:1516:        joblib level parallelism is used at all, which is useful for
+./doc/glossary.rst:1523:        ``n_jobs=1``, unless the current :class:`joblib.Parallel` backend
+./doc/conf.py:244:    'joblib': ('https://joblib.readthedocs.io/en/latest/', None),
+... and more. Search in a smaller folder or for something rarer.
+
+THINKS: Open tests for show_versions.
+SAYS: 
+
+TOOL open_file: {"path": "sklearn/utils/tests/test_show_versions.py", "line_start": 1, "line_end": 400}
+ANSWER: sklearn/utils/tests/test_show_versions.py, lines 1 to 33 of 33
+1: 
+2: from sklearn.utils._show_versions import _get_sys_info
+3: from sklearn.utils._show_versions import _get_deps_info
+4: from sklearn.utils._show_versions import show_versions
+5: 
+6: 
+7: def test_get_sys_info():
+8:     sys_info = _get_sys_info()
+9: 
+10: 
+
+... 219 letters left out ...
+
+_info
+19:     assert 'setuptools' in deps_info
+20:     assert 'sklearn' in deps_info
+21:     assert 'numpy' in deps_info
+22:     assert 'scipy' in deps_info
+23:     assert 'Cython' in deps_info
+24:     assert 'pandas' in deps_info
+25:     assert 'matplotlib' in deps_info
+26: 
+27: 
+28: def test_show_versions_with_blas(capsys):
+29:     show_versions()
+30:     out, err = capsys.readouterr()
+31:     assert 'python' in out
+32:     assert 'numpy' in out
+33:     assert 'BLAS' in out
+
+THINKS: As we see, test_get_deps_info does not currently include joblib. That means current tests will not catch missing joblib. The bug report says: joblib should be added to dependencies listed in show_versions. So we need to modify both the function and possibly tests. But requirement: we need to not modify existing tests unless we add a new test. The bug report likely expects that joblib appears in show_versions output. We need to modify _get_deps_info to include joblib in the deps list.
+
+Consider version compatibility: For sklearn versions >0.20, maybe change. Our repo is scikit-learn itself, which likely already had scikit-learn version >=0.20 (since this is the source). In the code version, we need to add a joblib entry. Let's see possibly previous PR items: It mentions "joblib should be added to the dependencies listed in show_versions or added to the issue template when sklearn version is > 0.20." The "issue template" maybe refers to the default content in ISSU_TEMPLATE.md that prints versions. Let's open that.
+SAYS: 
+
+TOOL open_file: {"path": "ISSUE_TEMPLATE.md", "line_start": 1, "line_end": 200}
+ANSWER: ISSUE_TEMPLATE.md, lines 1 to 57 of 57
+1: <!--
+2: If your issue is a usage question, submit it here instead:
+3: - StackOverflow with the scikit-learn tag: https://stackoverflow.com/questions/tagged/scikit-learn
+4: - Mailing List: https://mail.python.org/mailman/listinfo/scikit-learn
+5: For more information, see User Qu
+
+... 1317 letters left out ...
+
+ Please run the following snippet and paste the output below.
+46: For scikit-learn >= 0.20:
+47: import sklearn; sklearn.show_versions()
+48: For scikit-learn < 0.20:
+49: import platform; print(platform.platform())
+50: import sys; print("Python", sys.version)
+51: import numpy; print("NumPy", numpy.__version__)
+52: import scipy; print("SciPy", scipy.__version__)
+53: import sklearn; print("Scikit-Learn", sklearn.__version__)
+54: -->
+55: 
+56: 
+57: <!-- Thanks for contributing! -->
+
+THINKS: The issue template already mentions returning sklearn.show_versions for >=0.20. That script prints dependencies. However, joblib is not in the listed dependencies. The issue template currently instructs to run 'sklearn.show_versions()', so it should print joblib as part of that if it's included. The request says "Add joblib in show_versions". So modify _get_deps_info. Let's try to add 'joblib' after 'matplotlib', for example. Might also need to import joblib via importlib, fo
+
+... 1620 letters left out ...
+
+ in it. So:
+
+def test_show_versions_include_joblib(capsys):
+    show_versions()
+    out, err = capsys.readouterr()
+    assert 'joblib' in out
+
+Also maybe test that joblib appears in deps_info: import _get_deps_info and assert key 'joblib'.
+
+We'll just test via show_versions output. That seems sufficient.
+
+Now implement change: add 'joblib' to deps list.
+
+Check there is any special case: maybe joblib import may raise ImportError if not installed. joblib is a required dependency for scikit-learn; but maybe environment might not have joblib installed. The test that we add will fail if joblib not installed. However scikit-learn's setup likely requires joblib. Look at setup.cfg or requirements. Let's open setup.cfg.
+SAYS: 
+
+TOOL open_file: {"path": "setup.cfg", "line_start": 1, "line_end": 400}
+ANSWER: setup.cfg, lines 1 to 29 of 29
+1: [aliases]
+2: test = pytest
+3: 
+4: [tool:pytest]
+5: # disable-pytest-warnings should be removed once we rewrite tests
+6: # using yield with parametrize
+7: doctest_optionflags = NORMALIZE_WHITESPACE ELLIPSIS
+8: addopts =
+9:     --ignore build_tools
+10:     --ignore benchmarks
+11:     --i
+
+... 53 letters left out ...
+
+maint_tools
+14:     --doctest-modules
+15:     --disable-pytest-warnings
+16:     -rs
+17: 
+18: filterwarnings =
+19:     ignore:the matrix subclass:PendingDeprecationWarning
+20: 
+21: [wheelhouse_uploader]
+22: artifact_indexes=
+23:     # Wheels built by travis (only for specific tags):
+24:     # https://github.com/MacPython/scikit-learn-wheels
+25:     http://wheels.scipy.org
+26: 
+27: [flake8]
+28: # Default flake8 3.5 ignored flags
+29: ignore=E121,E123,E126,E226,E24,E704,W503,W504
+
+THINKS: Check requirements. Look at setup.py.
+SAYS: 
+
+TOOL open_file: {"path": "setup.py", "line_start": 1, "line_end": 400}
+ANSWER: setup.py, lines 1 to 290 of 290
+1: #! /usr/bin/env python
+2: #
+3: # Copyright (C) 2007-2009 Cournapeau David <cournape@gmail.com>
+4: #               2010 Fabian Pedregosa <fabian.pedregosa@inria.fr>
+5: # License: 3-clause BSD
+6: 
+7: import sys
+8: import os
+9: import platform
+10: import shutil
+11: from distutils.command
+
+... 11575 letters left out ...
+
+mpy_req_str, instructions))
+277:             else:
+278:                 raise ImportError("Numerical Python (NumPy) is not "
+279:                                   "installed.\n{}{}"
+280:                                   .format(numpy_req_str, instructions))
+281: 
+282:         from numpy.distutils.core import setup
+283: 
+284:         metadata['configuration'] = configuration
+285: 
+286:     setup(**metadata)
+287: 
+288: 
+289: if __name__ == "__main__":
+290:     setup_package()
+
+THINKS: Joblib is a required dependency (install_requires includes joblib). So joblib should be importable.
+
+Thus we can add joblib to deps in _show_versions.
+
+Now concerning the test: add a new test file "sklearn/utils/tests/test_reproduce_bug.py". It will import show_versions.
+
+Now implement change.
+
+Potentially there could be usage in context that joblib may be missing? But the test environment should have joblib installed because it's a required dependency. So test will pass.
+
+No
+
+... 521 letters left out ...
+
+
+Create a new test file:
+
+```
+# test_reproduce_bug.py
+def test_show_versions_contains_joblib(capsys):
+    from sklearn.utils._show_versions import show_versions
+    show_versions()
+    out, err = capsys.readouterr()
+    assert 'joblib' in out
+```
+
+Also maybe check for capitalized version string value: It prints in the format "joblib: version"? Actually show_versions will print every key in a dictionary: the dictionary entry key from deps_info is "joblib".
+
+The print at lines 115-117: each iteration: for k, stat in deps_info.items(): print({k:>10}: {stat})! The key 'joblib' will be among them.
+
+Alternatively ask that it be case-insensitive? Should show 'joblib' appears.
+
+Write test accordingly.
+
+Now add patch.
+
+
+SAYS: 
+
+TOOL apply_patch: {"patch": "*** Begin Patch\n*** Update File: sklearn/utils/_show_versions.py\n@@\n-    deps = [\n-        \"pip\",\n-        \"setuptools\",\n-        \"sklearn\",\n-        \"numpy\",\n-        \"scipy\",\n-        \"Cython\",\n-        \"pandas\",\n-        \"matplotlib\",\n-    ]\n+    # NOTE: ``joblib`` is a required runtime dependency of scikit-learn since\n+    # version 0.18 and is used for parallelism and model persistence.  It\n+    # should be part of the versions reported by ``sklearn.show_versions`` so\n+    # that users can easily see which version is installed when debugging.\n+    # ``joblib`` was previously omitted from the list of dependencies, which\n+    # caused ``show_versions`` to silently ignore it.  Adding it here mirrors the\n+    # behaviour of other required packages (e.g. ``numpy``) and makes the\n+    # output more informative.\n+    deps = [\n+        \"pip\",\n+        \"setuptools\",\n+        \"sklearn\",\n+        \"numpy\",\n+        \"scipy\",\n+        \"Cython\",\n+        \"pandas\",\n+        \"matplotlib\",\n+        \"joblib\",\n+    ]\n*** End Patch"}
+ANSWER: Done. Changed: sklearn/utils/_show_versions.py
+
+THINKS: Now add test file.
+
+
+SAYS: 
+
+TOOL apply_patch: {"patch": "*** Begin Patch\n*** Add File: sklearn/utils/tests/test_reproduce_bug.py\n+\"\"\"Tests for the bug fix concerning missing ``joblib`` in ``show_versions``.\n+\n+The ``show_versions`` utility should list the version of ``joblib`` among the\n+Python dependencies.  Previously the dependency list omitted ``joblib`` which\n+meant its version was never displayed.  This test ensures the fix is effective\n+by capturing the output of ``show_versions`` and asserting that ``joblib`` is\n+present.\n+\"\"\"\n+\n+import pytest\n+\n+from sklearn.utils._show_versions import show_versions\n+\n+\n+def test_show_versions_contains_joblib(capsys):\n+    \"\"\"Check that ``show_versions`` prints the ``joblib`` entry.\n+\n+    The function prints a formatted list of dependencies; we verify that the\n+    string ``joblib`` appears in the captured stdout.  ``capsys`` is a pytest\n+    fixture that captures writes to ``sys.stdout`` and ``sys.stderr``.\n+    \"\"\"\n+    # Run the utility which prints version information to stdout.\n+    show_versions()\n+    out, err = capsys.readouterr()\n+    # The dependency key should be present in the output.\n+    assert \"joblib\" in out\n+\n*** End Patch"}
+ANSWER: Done. Changed: sklearn/utils/tests/test_reproduce_bug.py
+
+THINKS: Now run tests. However, note that there may be many tests; we want to run the new test only. Run `pytest sklearn/utils/tests/test_reproduce_bug.py -q`.
+SAYS: 
+
+TOOL exec: {"cmd": ["bash", "-lc", "pytest -q sklearn/utils/tests/test_reproduce_bug.py"], "timeout": 100000}
+ANSWER: Exit code 0
+.                                                                        [100%]
+1 passed in 0.36s
+
+
+THINKS: Test passes. We need to ensure that other tests still pass. However, many old tests are failing originally because of missing packages etc. The instruction says "do not run whole test suite; some old tests always fail here, for example because a package is missing. That is not your job. Never repair tests, packages or anything else that has nothing to do with the report." So we don't need to run all tests. But we need to check that adding joblib to deps does not break any existing tests. The only impact is to modify _get_deps_info, which returns dict; ordering may change, but tests might depend on ordering. Let's inspect tests for _get_deps_info: In test_get_deps_info, they assert presence of certain keys but not order. So adding joblib should not break them.
+
+But there might be tests expecting exactly same string output for show_versions. Let's search for tests that capture show_versions output and check specific content.
+SAYS: 
+
+TOOL search: {"path": "sklearn", "query": "show_versions()", "max_results": 200}
+ANSWER: sklearn/utils/tests/test_show_versions.py:29:    show_versions()
+sklearn/utils/tests/test_reproduce_bug.py:23:    show_versions()
+sklearn/utils/_show_versions.py:109:def show_versions():
+
+THINKS: Open test_show_versions again. It asserts that "python", "numpy", "BLAS" are in output. It didn't check joblib. Adding joblib should not break those. However, there might be expectation about ordering of printed sections. It prints:
+
+- System:
+- BLAS:
+- Python deps:
+
+Now adding joblib simply adds another entry under 'Python deps'. Should not break the detection of 'python', 'numpy', or 'BLAS'.
+
+Potential code may have extra trailing spaces or colons; but it's fine.
+
+Thus fix and test passes. However, we need to check that there is no code elsewhere that may rely on the length of deps list or something.
+
+Search for _get_deps_info usage.
+SAYS: 
+
+TOOL search: {"path": "", "query": "_get_deps_info", "max_results": 20}
+ANSWER: ./sklearn/utils/tests/test_show_versions.py:3:from sklearn.utils._show_versions import _get_deps_info
+./sklearn/utils/tests/test_show_versions.py:15:def test_get_deps_info():
+./sklearn/utils/tests/test_show_versions.py:16:    deps_info = _get_deps_info()
+./sklearn/utils/_show_versions.py:33:def _get_deps_info():
+./sklearn/utils/_show_versions.py:113:    deps_info = _get_deps_info()
+
+THINKS: Maybe there are other tests expecting some known size of deps maybe comparably. Check code maybe directly used elsewhere: maybe part of reporting. It seems only used in show_versions.
+
+Now we may need to ensure import order hasn't changed something broken like later code? No.
+
+Now run tests for test_get_deps_info to see that it passes with new modifications.
+SAYS: 
+
+TOOL exec: {"cmd": ["bash", "-lc", "pytest -q sklearn/utils/tests/test_show_versions.py"], "timeout": 100000}
+ANSWER: Exit code 0
+...                                                                      [100%]
+3 passed in 0.37s
+
+
+THINKS: All existing tests for show_versions pass.
+
+Now run a quick style check? Not needed.
+
+Now check if there might be a previous test expecting that dict doesn't contain joblib and causing failure because they assert exactly that keys some less than others... Let's search for test that asserts length of deps dict.
+SAYS: 
+
+TOOL search: {"path": "sklearn", "query": "{'pip':", "max_results": 20}
+ANSWER: Nothing found.
+
+THINKS: Search for length-critical.
+SAYS: 
+
+TOOL search: {"path": "sklearn", "query": "len(deps_info", "max_results": 20}
+ANSWER: Nothing found.
+
+THINKS: So changes are safe.
+
+Now I think we have to fix the doc maybe? The issue template might need to mention joblib. But the bug report says: "Add joblib in show_versions joblib should be added to the dependencies listed in show_versions or added to the issue template when sklearn version is > 0.20." Already the issue template uses show_versions for >=0.20. Since we added joblib to show_versions output, the bug is resolved.
+
+Thus finalize.
+
+But we should check that import joblib may conflict with naming of variable; there is also a module under sklearn.externals? Historically, scikit-learn used to vendor joblib in sklearn.externals but they removed it. However, in code they directly import joblib as external dependency. For older version, joblib may be used via sklearn.externals.joblib. However the code in _show_versions uses importlib.import_module(modname) and expects module . __version__. For joblib, it has __version__ attribute.
+
+Now ensure that joblib is installed in this environment. Let's try import joblib.
+SAYS: 
+
+TOOL exec: {"cmd": ["bash", "-lc", "python - <<'PY'\nimport joblib, sys\nprint('joblib version', joblib.__version__)\nPY"]}
+ANSWER: Exit code 0
+joblib version 1.1.1
+
+
+THINKS: Thus correct.
+
+Now check that new test passes. Already tested. All good.
+
+Now we should also perhaps add docstring update, to indicate joblib. Already added comment.
+
+One more thing: maybe need to import joblib somewhere else? No.
+
+Potential issue: Some older code might refer to "Cython" maybe needed; but joblib added after. No effect.
+
+Now final. Use check_work.
+SAYS: 
+
+TOOL check_work: {}
+ANSWER: 
+
+CHECKS: all passed

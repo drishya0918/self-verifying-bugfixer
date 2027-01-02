@@ -1,0 +1,67 @@
+{
+  "check": "OK",
+  "wanted": [
+    "lib/matplotlib/axes/_axes.py::Axes.hist",
+    "lib/matplotlib/pyplot.py::hist"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6686,7 +6686,10 @@\n \n         density = bool(density) or bool(normed)\n         if density and not stacked:\n-            hist_kwargs = dict(density=density)\n+            # Preserve any existing histogram keyword arguments (e.g., 'range')\n+            # while adding the density flag. Previously this overwrote the\n+            # entire dict, discarding the user\u2011specified range.\n+            hist_kwargs['density'] = density\n \n         # List to store all the top coordinates of the histograms\n         tops = []",
+    "calls": 1,
+    "dollars": 0.00026893300000000006
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6686,7 +6686,7 @@\n \n         density = bool(density) or bool(normed)\n         if density and not stacked:\n-            hist_kwargs = dict(density=density)\n+            hist_kwargs['density'] = density\n \n         # List to store all the top coordinates of the histograms\n         tops = []",
+    "calls": 1,
+    "dollars": 0.0006781230000000001
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "All checks passed.",
+    "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6686,7 +6686,10 @@\n \n         density = bool(density) or bool(normed)\n         if density and not stacked:\n-            hist_kwargs = dict(density=density)\n+            # Preserve any existing histogram keyword arguments (e.g., 'range')\n+            # while adding the density flag. Previously this overwrote the\n+            # entire dict, discarding the user\u2011specified range.\n+            hist_kwargs['density'] = density\n \n         # List to store all the top coordinates of the histograms\n         tops = []",
+    "calls": 2,
+    "dollars": 0.0006056519999999999
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6684,9 +6684,15 @@\n         else:\n             hist_kwargs['range'] = bin_range\n \n+        # ``density`` can be specified together with ``range``.  Previously a\n+        # new ``hist_kwargs`` dict was created which unintentionally discarded\n+        # any existing ``range`` entry (see issue where ``range`` was ignored\n+        # when ``density=True``).  Instead, update the existing dictionary to\n+        # preserve any previously set keys.\n         density = bool(density) or bool(normed)\n         if density and not stacked:\n-            hist_kwargs = dict(density=density)\n+            # Preserve keys such as ``range`` that may already be present.\n+            hist_kwargs['density'] = density\n \n         # List to store all the top coordinates of the histograms\n         tops = []",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Test reproducing the issue where ``range`` is ignored for density histograms.\n\nThis test mirrors the minimal example from the bug report.  It ensures that\n``plt.hist`` respects the ``range`` argument when ``density=True``.\n\"\"\"\n\nimport numpy as np\nimport matplotlib.pyplot as plt\n\n\ndef test_hist_range_respected_when_density_true():\n    # Create deterministic data that does *not* include the endpoints 0 and 1.\n    # This ensures that, without the fix, the returned bin edges would be the\n    # data min and max rather than the user\u2011specified range.\n    data = np.linspace(0.2, 0.8, 5)\n    # ``bins=\"auto\"`` uses the numpy histogram strategy but we provide an\n    # explicit ``range``.\n    _, bins, _ = plt.hist(data, bins=\"auto\", range=(0, 1), density=True)\n    # The first and last bin edges should match the user\u2011specified range.\n    np.testing.assert_allclose([bins[0], bins[-1]], [0.0, 1.0])\n    plt.close('all')\n"
+      ],
+      "calls": 23,
+      "dollars": 0.008327296999999999
+    },
+    {
+      "grade": "solved",
+      "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6685,8 +6685,18 @@\n             hist_kwargs['range'] = bin_range\n \n         density = bool(density) or bool(normed)\n+        # NOTE: ``hist_kwargs`` may already contain a ``range`` entry (set\n+        # above when ``bin_range`` is defined).  The original implementation\n+        # overwrote the entire ``hist_kwargs`` dictionary when ``density`` is\n+        # True and ``stacked`` is False, which unintentionally discarded the\n+        # ``range`` argument.  This caused ``np.histogram`` to ignore the user\u2011\n+        # supplied ``range`` when computing a density histogram, leading to\n+        # incorrect bin edges (see issue #8638).  Instead of replacing the\n+        # dictionary, we simply add the ``density`` key while preserving any\n+        # existing entries such as ``range``.\n         if density and not stacked:\n-            hist_kwargs = dict(density=density)\n+            # Preserve existing keys (e.g., ``range``) and add ``density``.\n+            hist_kwargs['density'] = density\n \n         # List to store all the top coordinates of the histograms\n         tops = []",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Reproduce the histogram ``range`` bug when ``density=True``.\n\nThe upstream issue demonstrated that ``plt.hist`` would ignore the ``range``\nargument when ``density`` was set, leading to bin edges that did not start at the\nlower bound and end at the upper bound.  This test ensures that the bug is\nfixed by checking the first and last bin edges.\n\"\"\"\n\nimport numpy as np\nimport matplotlib.pyplot as plt\n\n\ndef test_hist_range_respects_range_when_density_true():\n    # Fixed random seed for reproducibility.\n    rng = np.random.RandomState(0)\n    data = rng.rand(10)\n\n    # Use ``bins='auto'`` and an explicit range. ``density=True`` should not\n    # alter the bin edges.\n    _, bins, _ = plt.hist(data, bins='auto', range=(0.0, 1.0), density=True)\n\n    # Assert that the bins respect the requested range.\n    assert np.isclose(bins[0], 0.0)\n    assert np.isclose(bins[-1], 1.0)\n"
+      ],
+      "calls": 25,
+      "dollars": 0.0070920715
+    },
+    {
+      "grade": "solved",
+      "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6684,9 +6684,20 @@\n         else:\n             hist_kwargs['range'] = bin_range\n \n+        # ``np.histogram`` accepts a ``density`` keyword, but we must also retain any\n+        # other keyword arguments that were prepared earlier (e.g. ``range``).  The\n+        # original implementation overwrote ``hist_kwargs`` with a new dict\n+        # containing only ``density`` which unintentionally dropped the ``range``\n+        # argument when ``density=True`` and ``stacked=False``.  This caused\n+        # ``Axes.hist`` to ignore the ``range=...`` argument for density\n+        # histograms \u2013 the bug reported in #8638.  Instead of overwriting the\n+        # dictionary we simply add the ``density`` entry, preserving any prior\n+        # entries such as ``range``.\n         density = bool(density) or bool(normed)\n         if density and not stacked:\n-            hist_kwargs = dict(density=density)\n+            # Preserve existing ``hist_kwargs`` (e.g. ``range``) and add the\n+            # ``density`` flag.\n+            hist_kwargs['density'] = density\n \n         # List to store all the top coordinates of the histograms\n         tops = []",
+      "test": [
+        "lib/matplotlib/tests/test_reproduce_bug.py",
+        "\"\"\"Test reproducing the regression where ``Axes.hist`` ignored the ``range``\nargument when ``density=True``.\n\nThe bug was introduced in commit 239be7b (see issue #8638).  The fix ensures the\n``range`` keyword is retained in ``hist_kwargs`` before passing it to\n``np.histogram``.\n\"\"\"\n\nimport matplotlib\nmatplotlib.use('Agg')  # Use a non\u2011interactive backend for testing.\n\nimport matplotlib.pyplot as plt\nimport numpy as np\n\n\ndef test_hist_range_is_respected():\n    rng = np.random.RandomState(0)\n    data = rng.rand(10)\n    # ``bins='auto'`` mimics common usage; ``range`` should force the edges to\n    # span exactly from 0 to 1.\n    _, bins, _ = plt.hist(data, bins='auto', range=(0, 1), density=True)\n    assert np.isclose(bins[0], 0), f\"First bin edge expected 0, got {bins[0]}\"\n    assert np.isclose(bins[-1], 1), f\"Last bin edge expected 1, got {bins[-1]}\"\n"
+      ],
+      "calls": 14,
+      "dollars": 0.0036153235
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 3 of 3 agents found this fix.",
+    "diff": "--- lib/matplotlib/axes/_axes.py\n+++ lib/matplotlib/axes/_axes.py\n@@ -6684,9 +6684,15 @@\n         else:\n             hist_kwargs['range'] = bin_range\n \n+        # ``density`` can be specified together with ``range``.  Previously a\n+        # new ``hist_kwargs`` dict was created which unintentionally discarded\n+        # any existing ``range`` entry (see issue where ``range`` was ignored\n+        # when ``density=True``).  Instead, update the existing dictionary to\n+        # preserve any previously set keys.\n         density = bool(density) or bool(normed)\n         if density and not stacked:\n-            hist_kwargs = dict(density=density)\n+            # Preserve keys such as ``range`` that may already be present.\n+            hist_kwargs['density'] = density\n \n         # List to store all the top coordinates of the histograms\n         tops = []",
+    "calls": 62,
+    "dollars": 0.019034692
+  }
+}

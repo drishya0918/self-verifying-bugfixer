@@ -1,0 +1,73 @@
+{
+  "check": "OK",
+  "wanted": [
+    "src/flask/blueprints.py::Blueprint.__init__",
+    "src/flask/blueprints.py::Blueprint.register",
+    "src/flask/blueprints.py::Blueprint.make_setup_state",
+    "src/flask/blueprints.py::BlueprintSetupState.__init__",
+    "src/flask/app.py::Flask.register_blueprint",
+    "src/flask/app.py::Flask._check_setup_finished",
+    "src/flask/scaffold.py::Scaffold.__init__",
+    "src/flask/scaffold.py::Scaffold._check_setup_finished"
+  ],
+  "smart": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- src/flask/blueprints.py\n+++ src/flask/blueprints.py\n@@ -192,6 +192,8 @@\n \n         if \".\" in name:\n             raise ValueError(\"'name' may not contain a dot '.' character.\")\n+        if not name:\n+            raise ValueError(\"'name' may not be empty.\")\n \n         self.name = name\n         self.url_prefix = url_prefix\n@@ -296,6 +298,8 @@\n         \"\"\"\n         name_prefix = options.get(\"name_prefix\", \"\")\n         self_name = options.get(\"name\", self.name)\n+        if not self_name:\n+            raise ValueError(\"'name' may not be empty.\")\n         name = f\"{name_prefix}.{self_name}\".lstrip(\".\")\n \n         if name in app.blueprints:",
+    "calls": 1,
+    "dollars": 0.000364768
+  },
+  "think": {
+    "grade": "solved",
+    "reason": "",
+    "diff": "--- src/flask/blueprints.py\n+++ src/flask/blueprints.py\n@@ -190,6 +190,8 @@\n             root_path=root_path,\n         )\n \n+        if not name:\n+            raise ValueError(\"'name' may not be empty.\")\n         if \".\" in name:\n             raise ValueError(\"'name' may not contain a dot '.' character.\")\n ",
+    "calls": 1,
+    "dollars": 0.00076479
+  },
+  "lean": {
+    "grade": "solved",
+    "reason": "All checks passed.",
+    "diff": "--- src/flask/blueprints.py\n+++ src/flask/blueprints.py\n@@ -192,6 +192,8 @@\n \n         if \".\" in name:\n             raise ValueError(\"'name' may not contain a dot '.' character.\")\n+        if not name:\n+            raise ValueError(\"'name' may not be empty.\")\n \n         self.name = name\n         self.url_prefix = url_prefix\n@@ -296,6 +298,8 @@\n         \"\"\"\n         name_prefix = options.get(\"name_prefix\", \"\")\n         self_name = options.get(\"name\", self.name)\n+        if not self_name:\n+            raise ValueError(\"'name' may not be empty.\")\n         name = f\"{name_prefix}.{self_name}\".lstrip(\".\")\n \n         if name in app.blueprints:",
+    "calls": 2,
+    "dollars": 0.000709552
+  },
+  "agents": [
+    {
+      "grade": "solved",
+      "diff": "--- src/flask/blueprints.py\n+++ src/flask/blueprints.py\n@@ -190,6 +190,13 @@\n             root_path=root_path,\n         )\n \n+        # The blueprint name must be a non-empty string. An empty name results in\n+        # incorrect registration keys (the empty string) and breaks functions\n+        # like ``url_for`` that depend on the blueprint name. The original Flask\n+        # implementation only disallowed dots in the name, which allowed empty\n+        # strings to silently pass and cause obscure bugs (see issue #4944).\n+        if not name:\n+            raise ValueError(\"'name' may not be empty.\")\n         if \".\" in name:\n             raise ValueError(\"'name' may not contain a dot '.' character.\")\n ",
+      "test": [
+        "tests/test_reproduce_bug.py",
+        "import pytest\n\n\ndef test_blueprint_requires_non_empty_name():\n    \"\"\"Blueprint should raise ``ValueError`` when created with an empty name.\n\n    An empty name leads to registration under the empty string key, which\n    interferes with URL generation and other features. The constructor now\n    validates that ``name`` is a non\u2011empty string.\n    \"\"\"\n    import flask\n\n    # Creating a blueprint with an empty name should raise ValueError.\n    with pytest.raises(ValueError) as exc:\n        flask.Blueprint(\"\", __name__)\n\n    # The error message should indicate that the name may not be empty.\n    assert \"may not be empty\" in str(exc.value)\n"
+      ],
+      "calls": 13,
+      "dollars": 0.002473763
+    },
+    {
+      "grade": "solved",
+      "diff": "--- src/flask/blueprints.py\n+++ src/flask/blueprints.py\n@@ -190,6 +190,14 @@\n             root_path=root_path,\n         )\n \n+        # The blueprint name must be a non-empty string without dot characters.\n+        # An empty name leads to unexpected behavior when the blueprint is\n+        # registered, because the resulting registration name may become an\n+        # empty string after prefixes are applied. This caused bugs such as\n+        # #4944 where routes could not be resolved. Therefore, enforce a\n+        # non-empty name here.\n+        if not name:\n+            raise ValueError(\"'name' may not be empty.\")\n         if \".\" in name:\n             raise ValueError(\"'name' may not contain a dot '.' character.\")\n ",
+      "test": [
+        "tests/test_reproduce_bug.py",
+        "import pytest\n\nfrom flask import Blueprint\n\n\ndef test_blueprint_requires_non_empty_name():\n    \"\"\"Blueprints must have a non-empty name.\n\n    Creating a Blueprint with an empty string for ``name`` should raise a\n    ``ValueError``. The error message should indicate that the name may not be\n    empty.\n    \"\"\"\n    with pytest.raises(ValueError) as excinfo:\n        Blueprint(\"\", __name__)\n\n    # The exact message format is not critical, but it should mention the name\n    # being empty.\n    assert \"may not be empty\" in str(excinfo.value)\n"
+      ],
+      "calls": 13,
+      "dollars": 0.0037041120000000007
+    },
+    {
+      "grade": "solved",
+      "diff": "--- src/flask/blueprints.py\n+++ src/flask/blueprints.py\n@@ -190,6 +190,12 @@\n             root_path=root_path,\n         )\n \n+        # The name of a Blueprint must be a non-empty string and may not contain a dot.\n+        # An empty name prevents the blueprint from being correctly registered and\n+        # leads to ambiguous endpoint naming. Flask historically raises a ValueError\n+        # for this case, so we follow the same behavior.\n+        if not name:\n+            raise ValueError(\"'name' may not be empty.\")\n         if \".\" in name:\n             raise ValueError(\"'name' may not contain a dot '.' character.\")\n ",
+      "test": [
+        "tests/test_reproduce_bug.py",
+        "import pytest\n\nimport flask\n\n\ndef test_blueprint_empty_name_raises():\n    \"\"\"Blueprint should not accept an empty name.\n\n    Creating a ``Blueprint`` with an empty string for ``name`` is invalid and\n    should raise ``ValueError``. This mirrors Flask's behavior and prevents\n    ambiguous endpoint naming.\n    \"\"\"\n    with pytest.raises(ValueError) as excinfo:\n        # ``__name__`` is passed as the import name, as required by the API.\n        flask.Blueprint(\"\", __name__)\n    # Ensure the error message mentions that the name may not be empty.\n    assert \"'name' may not be empty\" in str(excinfo.value)\n"
+      ],
+      "calls": 43,
+      "dollars": 0.016214004
+    }
+  ],
+  "team": {
+    "grade": "solved",
+    "reason": "Passed 3 of 3 tests that show the bug. 3 of 3 agents found this fix.",
+    "diff": "--- src/flask/blueprints.py\n+++ src/flask/blueprints.py\n@@ -190,6 +190,12 @@\n             root_path=root_path,\n         )\n \n+        # The name of a Blueprint must be a non-empty string and may not contain a dot.\n+        # An empty name prevents the blueprint from being correctly registered and\n+        # leads to ambiguous endpoint naming. Flask historically raises a ValueError\n+        # for this case, so we follow the same behavior.\n+        if not name:\n+            raise ValueError(\"'name' may not be empty.\")\n         if \".\" in name:\n             raise ValueError(\"'name' may not contain a dot '.' character.\")\n ",
+    "calls": 69,
+    "dollars": 0.022391879
+  }
+}
