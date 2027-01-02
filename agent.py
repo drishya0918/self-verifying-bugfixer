@@ -20,13 +20,16 @@ AGENTS = 3
 MOST_STEPS = 60       # AI calls for one agent
 MOST_DOLLARS = 0.03   # for one agent
 MOST_RETURNS = 3      # how often the checks may send an agent back to work
+HURRY = [tool for tool in TOOLS if tool["function"]["name"] not in ("print_tree", "search")]  # for agents without a fix
 MOST_TOKENS = 30_000  # when a conversation gets longer, old tool answers are shortened
 
 ROLE = f"""You are an experienced programmer who fixes a bug in a big Python project. The project is in your
 current folder, and you work on it with your tools. Work in this order:
 
 1. Find the code that causes the problem. Read it, and read how it is used. The cause is often not
-   where the problem shows up.
+   where the problem shows up. If you cannot see the cause after a few files, do not keep reading: run the
+   example from the report with exec, and let the code show you, for example with prints or
+   traceback.print_stack() in the function that you suspect.
 2. Write one short pytest test that shows the bug, in a new file called {TEST_NAME}, in the folder
    with the project's own tests for this code. Test what the report says should happen. Run it and see it fail.
 3. Fix the cause with a small change in the style of the code around it. Also think of cases that the
@@ -111,11 +114,11 @@ def key_of(changed):
     return tuple(sorted(changed.items()))
 
 
-def ask_patiently(messages):
+def ask_patiently(messages, tools=TOOLS):
     """Internet and provider problems are not the AI's fault: wait and try again."""
     for attempt in range(6):
         try:
-            return chat(messages, TOOLS)
+            return chat(messages, tools)
         except Exception as error:
             print(f"  Problem ({type(error).__name__}): {str(error)[:200]}")
             if attempt == 5:
@@ -150,12 +153,12 @@ def run_agent(bug, files, checks, number):
         {"role": "system", "content": ROLE},
         {"role": "user", "content": f"Bug report:\n{bug['report']}"},
     ]
-    log, steps, dollars, returns, warnings = [], 0, 0, 0, 0
+    log, steps, dollars, returns, warnings, tools = [], 0, 0, 0, 0, TOOLS
 
     with Workshop(bug) as shop:
         while steps < MOST_STEPS and dollars < MOST_DOLLARS:
             try:
-                message, price, size = ask_patiently(messages)
+                message, price, size = ask_patiently(messages, tools)
             except BadRequestError as error:
                 log.append(f"STOPPED: {error}")
                 break
@@ -192,12 +195,15 @@ def run_agent(bug, files, checks, number):
                 spent = max(steps / MOST_STEPS, dollars / MOST_DOLLARS)
                 if spent > 0.7 and warnings < 2:
                     warnings = 2
-                    problem = checks.problem(*shop.work(files))
+                    changed, test = shop.work(files)
+                    problem = checks.problem(changed, test)
+                    tools = TOOLS if changed else HURRY
                     log.append("CHECKS at 70%: " + short(problem or "all passed", 1500))
                     if not problem:
                         break
                     messages.append({"role": "user", "content": f"Most of your budget is used. check_work says now:\n{problem}\n\n"
-                                     "Solve this in as few steps as possible, and leave only good code in the files."})
+                                     "Solve this in as few steps as possible, and leave only good code in the files."
+                                     + ("" if changed else " You cannot search any more. Change the code now: a likely fix is better than none.")})
                 elif spent > 0.4 and warnings < 1:
                     warnings = 1
                     if not shop.work(files)[0]:

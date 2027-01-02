@@ -153,3 +153,26 @@ the most becomes the main version, and nothing is changed afterwards.
 - pytest-7205: the general fix changes output that old tests expect, so the agents took it back.
   Not changed: the system has to trust the old tests.
 - Round 2 uses 6 other known bugs, so that the changes are not tested on the bugs that led to them.
+
+### Practice round 2 (6 other known bugs)
+
+| | Solved | AI calls | Cost |
+|---|---|---|---|
+| Smart single AI | 3 of 6 | 6 | less than $0.01 |
+| Smart single AI that thinks longer | 3 of 6 | 7 | $0.04 |
+| Lean team | 4 of 6 | 17 | $0.01 |
+| Agent team | 4 of 6 | 803 | $0.35 |
+
+- Both rounds together (12 known bugs): agent team 8, lean team 6, smart AI 6, longer thinking 6.
+- matplotlib-25311: only one of three agents was right, and the code chose that one.
+- matplotlib-26208: all three read code until their steps were gone and wrote no fix.
+  Solution: the instructions say to run the example and print instead of reading on, and after 70% of the
+  budget an agent without a fix loses its search tools.
+- matplotlib-23476: all three made the same fix in a different place than the real one. Their own test passed,
+  the hidden test did not. Not changed.
+
+### Rules for the final test (written before it)
+
+- The first 20 bugs of big_bugs.json, one run. Nothing is changed afterwards.
+- The system that solves the most becomes the main version. If two are equal, the cheaper one wins.
+- The result is reported whatever it is, also if the agent team loses.
